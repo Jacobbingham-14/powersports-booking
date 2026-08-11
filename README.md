@@ -43,6 +43,10 @@ payments, dynamic pricing, referral credit.
 
 ## The API seam
 
+> The proposed contract between this app and the fleet/owner app is drafted in
+> **[API-CONTRACT.md](API-CONTRACT.md)** — unresolved questions are listed in §5.
+> Nothing below is built yet.
+
 `data.js` is the entire mock layer. Every export is annotated with the
 endpoint it becomes, so wiring the real backend is a one-file change:
 
