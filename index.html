@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Book Your Ride — Adventourage Rentals</title>
+<meta name="description" content="Reserve ATVs, UTVs, snowmobiles and jet skis in Midway, UT. Real-time availability, sign your waiver online, book in under two minutes.">
+<meta name="theme-color" content="#3F5F58">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Asap+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ── utility bar ─────────────────────────────────────────── -->
+<div class="utilbar">
+  <div class="wrap utilbar__in">
+    <span class="utilbar__tag">Midway, UT · Homestead Resort</span>
+    <div class="utilbar__links">
+      <a href="tel:+14353152234">+1 435-315-2234</a>
+      <a href="mailto:info@adventourage.com">INFO@ADVENTOURAGE.COM</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── header ──────────────────────────────────────────────── -->
+<header class="hdr">
+  <div class="wrap hdr__in">
+    <a class="brand" href="#/" aria-label="Adventourage home">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__word">ADVENTOURAGE</span>
+    </a>
+    <nav class="hdr__nav" aria-label="Main">
+      <a href="#/browse" data-nav="browse" class="hdr__nav-wide">FLEET</a>
+      <a href="#/browse?cat=tour" data-nav="tours" class="hdr__nav-wide">TOURS</a>
+      <a href="#/bookings" data-nav="bookings"><span class="hide-sm">MY </span>BOOKINGS</a>
+    </nav>
+    <a class="btn btn--amber btn--sm hdr__cta" href="#/browse">BOOK<span class="hide-sm">&nbsp;NOW!</span></a>
+  </div>
+</header>
+
+<!-- ── app root ────────────────────────────────────────────── -->
+<main id="app" tabindex="-1"></main>
+
+<!-- ── footer ──────────────────────────────────────────────── -->
+<footer class="ftr">
+  <div class="wrap ftr__in">
+    <div>
+      <p class="ftr__word">ADVENTOURAGE</p>
+      <p class="ftr__note">700 N Homestead Dr, Midway, UT 84049<br>Open daily 7:00a – 8:00p · Rentals depart on the half hour</p>
+    </div>
+    <div class="ftr__cols">
+      <div>
+        <h4>RENT</h4>
+        <a href="#/browse?cat=utv">UTVs</a>
+        <a href="#/browse?cat=atv">ATVs</a>
+        <a href="#/browse?cat=snowmobile">Snowmobiles</a>
+        <a href="#/browse?cat=jetski">Jet Skis</a>
+      </div>
+      <div>
+        <h4>MANAGE</h4>
+        <a href="#/signin">Sign in by text</a>
+        <a href="#/bookings">My bookings</a>
+        <a href="#/waiver-preview">Rental waiver</a>
+        <a href="#/policy">Cancellation policy</a>
+      </div>
+    </div>
+  </div>
+  <div class="wrap ftr__legal">
+    <span>© 2026 Adventourage LLC</span>
+    <span class="ftr__proto">Design prototype · mock data, no live payments</span>
+  </div>
+</footer>
+
+<!-- ── toast ───────────────────────────────────────────────── -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
