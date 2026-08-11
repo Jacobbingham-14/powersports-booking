@@ -268,7 +268,7 @@ function viewHome() {
     <div class="sec__hd">
       <div>
         <p class="eyebrow">Top rentals</p>
-        <h2 class="d2">MOST BOOKED THIS WEEK</h2>
+        <h2 class="d2">MOST POPULAR</h2>
       </div>
       <a class="btn btn--ghost btn--sm" href="#/browse">See all 9</a>
     </div>
@@ -300,6 +300,11 @@ function renderEntry() {
   const s = store.search;
   const host = $('#entry');
   if (!host) return;
+
+  // the toggle lives outside #entry, so it has to be re-synced here or the
+  // pill never moves off "dates" even though the form below it swapped
+  $$('.modeswitch button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.mode === s.mode)));
 
   if (s.mode === 'date') {
     host.innerHTML = `

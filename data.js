@@ -15,7 +15,9 @@ const MACHINES = [
     cat: 'utv',
     catLabel: 'UTV · Side-by-side',
     seats: 4,
-    flag: 'Most booked',
+    // avoid badges implying a machine is hard to get — they discourage the
+    // click rather than earning it
+    flag: 'Fan favorite',
     blurb: 'The one everybody asks for. 172 hp turbo, 4 seats, and enough suspension travel to make Mineral Basin feel flat.',
     specs: { Engine: '900cc Turbo RR', Power: '172 hp', Seats: '4 riders', Drive: 'Selectable 4x4', Trailer: 'Included', Age: '25+ to drive' },
     dayRate: 549, halfRate: 379, deposit: 1500, insurance: 79,
