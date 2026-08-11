@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Operator Command Center — Adventourage</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#131A18">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Asap+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- the customer design system, unchanged — admin.css only re-tones its tokens -->
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<div class="ac">
+  <nav class="acnav" aria-label="Command center">
+    <div class="acnav__brand">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>
+        <span class="acnav__word">ADVENTOURAGE</span>
+        <span class="acnav__sub">COMMAND CENTER</span>
+      </span>
+    </div>
+    <div class="acnav__list" id="navList"></div>
+    <div class="acnav__foot">
+      <span class="livedot">Telemetry link up</span>
+      <p class="small" style="margin-top:6px;font-size:13px">10 units · 1 dongle offline</p>
+    </div>
+  </nav>
+
+  <div class="acmain">
+    <div class="prototype-bar">Design prototype · simulated CAN bus &amp; GPS · no auth · not for live operations</div>
+    <header class="actop">
+      <h1 class="actop__title" id="viewTitle">Live Dispatch</h1>
+      <div class="actop__right">
+        <span class="livedot">Midway yard</span>
+        <span class="tabnum" id="clock" style="font-family:var(--font-ui);font-size:14px"></span>
+        <a class="btn btn--ghost btn--sm" href="../">Customer site ↗</a>
+      </div>
+    </header>
+    <main class="acbody" id="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- shared mock data + helpers from the customer app: MACHINES, money(), fmtDate(), isoOffset() -->
+<script src="../data.js"></script>
+<script src="admin-data.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
