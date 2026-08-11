@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+# Operator console. Prototype with mock data, but there is no auth on it —
+# keep it out of search results so it isn't stumbled onto.
+Disallow: /admin/
