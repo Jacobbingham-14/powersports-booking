@@ -44,6 +44,9 @@ function router() {
   const r = ROUTES.find(x => x.id === head) || ROUTES[0];
   $('#viewTitle').textContent = r.title;
   const body = $('#view');
+  // the map holds a WebGL context and its own listeners — clearing innerHTML
+  // alone would leak it, so tear it down before the container disappears
+  destroyMap();
   body.className = 'acbody' + (r.flush ? ' acbody--flush' : '');
   body.innerHTML = '';
   r.view();
@@ -76,6 +79,10 @@ function viewDispatch() {
           </div>
         </div>
         <div class="mapstats" id="mapStats"></div>
+        <div class="maptoggle" role="group" aria-label="Basemap">
+          <button type="button" id="mapDim" aria-pressed="true">Glare guard</button>
+          <button type="button" id="mapFit">Fit fleet</button>
+        </div>
         <aside class="tel" id="tel" aria-label="Vehicle telemetry"></aside>
       </div>
       <section class="feed" aria-label="Alerts">
@@ -89,57 +96,164 @@ function viewDispatch() {
 
   drawMap(); drawStats(); drawFeed();
   if (selectedVeh) openTelemetry(selectedVeh, true);
+
+  // #map is rebuilt on every route change, so re-sync it to the active theme
+  const dark = currentTheme() === 'dark';
+  $('#map').classList.toggle('map--plain', !dark);
+  $('#mapDim').setAttribute('aria-pressed', String(dark));
+
+  $('#mapDim').addEventListener('click', e => {
+    const on = e.target.getAttribute('aria-pressed') === 'true';
+    e.target.setAttribute('aria-pressed', String(!on));
+    $('#map').classList.toggle('map--plain', on);
+  });
+  $('#mapFit').addEventListener('click', () => {
+    if (!map || !mapReady) return;
+    const live = FLEET.filter(v => v.t);
+    if (!live.length) return;
+    const b = new maplibregl.LngLatBounds();
+    live.forEach(v => b.extend([v.t.lon, v.t.lat]));
+    map.fitBounds(b, { padding: 90, maxZoom: 14, duration: 600 });
+  });
+}
+
+/* ============================================================
+   BASEMAP
+   Esri World Imagery needs no API key, so this runs today with
+   nothing to provision. Swap SAT_STYLE.sources.sat.tiles for
+   Mapbox or MapTiler when you have a token — everything else here
+   is provider-agnostic because it is all lat/lon + GeoJSON.
+   ============================================================ */
+const SAT_STYLE = {
+  version: 8,
+  sources: {
+    sat: {
+      type: 'raster', tileSize: 256, maxzoom: 19,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics'
+    }
+  },
+  layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#0C1211' } },
+    { id: 'sat', type: 'raster', source: 'sat' }
+  ]
+};
+
+const FENCE_PAINT = {
+  allowed: { fill: '#7FC3A2', line: '#7FC3A2' },
+  nowake:  { fill: '#FFB033', line: '#FFB033' },
+  oob:     { fill: '#F0754E', line: '#F0754E' }
+};
+
+let map = null, mapReady = false, pins = {};
+
+/** GeoJSON rings must repeat the first coordinate to close. */
+function fenceGeoJSON() {
+  return {
+    type: 'FeatureCollection',
+    features: GEOFENCES.map(g => ({
+      type: 'Feature',
+      properties: { id: g.id, kind: g.kind, label: g.label },
+      geometry: { type: 'Polygon', coordinates: [g.ring.concat([g.ring[0]])] }
+    }))
+  };
 }
 
 function drawMap() {
   const host = $('#map');
   if (!host) return;
+  if (map) { updatePins(); return; }
 
-  const poly = ring => ring.map(([lo, la]) => project(lo, la).join(',')).join(' ');
-  const kindClass = { allowed: 'geo--allowed', nowake: 'geo--nowake', oob: 'geo--oob' };
+  mapReady = false; pins = {};
+  map = new maplibregl.Map({
+    container: host,
+    style: SAT_STYLE,
+    center: [(MAP_BOUNDS.west + MAP_BOUNDS.east) / 2, (MAP_BOUNDS.south + MAP_BOUNDS.north) / 2],
+    zoom: 11.4,
+    attributionControl: { compact: true }
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
 
-  const fences = GEOFENCES.map(g => {
-    const c = project(g.ring[0][0], g.ring[0][1]);
-    return `<polygon class="geo ${kindClass[g.kind]}" points="${poly(g.ring)}"/>
-            <text class="geo__label ${kindClass[g.kind]}" x="${c[0] + 8}" y="${c[1] + 14}"
-                  style="color:${g.kind === 'allowed' ? 'var(--ok)' : g.kind === 'nowake' ? 'var(--warn)' : 'var(--crit)'}">${esc(g.label)}</text>`;
-  }).join('');
+  map.on('load', () => {
+    map.addSource('fences', { type: 'geojson', data: fenceGeoJSON() });
 
-  const trails = TRAILS.map(t =>
-    `<polyline class="trail ${t.main ? 'trail--main' : ''}" points="${poly(t.pts)}"/>`).join('');
+    Object.entries(FENCE_PAINT).forEach(([kind, c]) => {
+      map.addLayer({
+        id: 'fence-fill-' + kind, type: 'fill', source: 'fences',
+        filter: ['==', ['get', 'kind'], kind],
+        paint: { 'fill-color': c.fill, 'fill-opacity': 0.1 }
+      });
+      map.addLayer({
+        id: 'fence-line-' + kind, type: 'line', source: 'fences',
+        filter: ['==', ['get', 'kind'], kind],
+        paint: { 'line-color': c.line, 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': 0.95 }
+      });
+    });
 
-  const contours = Array.from({ length: 7 }, (_, i) => {
-    const y = 80 + i * 74;
-    return `<path class="contour" d="M0,${y} C220,${y - 34} 420,${y + 30} 640,${y - 18} S900,${y + 22} 1000,${y - 6}"/>`;
-  }).join('');
+    // Fence labels as HTML markers, not a symbol layer: symbol layers need a
+    // glyph/font endpoint, and a keyless raster style has none. This keeps the
+    // basemap swappable without dragging in a font server.
+    GEOFENCES.forEach(g => {
+      const el = document.createElement('div');
+      el.className = 'geolabel geolabel--' + g.kind;
+      el.textContent = g.label;
+      new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat(ringCentroid(g.ring)).addTo(map);
+    });
 
-  const markers = FLEET.filter(v => v.t).map(v => {
-    const [x, y] = project(v.t.lon, v.t.lat);
-    const st = vehStatus(v);
-    const sel = selectedVeh === v.id ? ' vmark--sel' : '';
-    const idle = v.state !== 'active';
-    return `
-      <g class="vmark vmark--${st}${sel}" data-veh="${v.id}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
-        <circle class="vmark__ring" r="${st === 'crit' ? 9 : 13}"/>
-        <circle class="vmark__hit" r="20"/>
-        <circle class="vmark__dot ${idle ? 'vmark__idle' : ''}" r="7"/>
-        ${!idle ? `<path d="M0,-13 L4,-6 L-4,-6 Z" fill="var(--ink)" transform="rotate(${v.t.heading.toFixed(0)})"/>` : ''}
-        <text class="vmark__id" x="13" y="4">${esc(v.id)}</text>
-      </g>`;
-  }).join('');
+    mapReady = true;
+    map.resize();          // container may not have settled when the map was built
+    updatePins();
+  });
 
-  host.innerHTML = `
-    <svg viewBox="0 0 ${MAP_W} ${MAP_H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live vehicle map">
-      <rect width="${MAP_W}" height="${MAP_H}" fill="#0C1211"/>
-      ${contours}
-      <polygon class="water" points="${poly(LAKE)}"/>
-      ${trails}
-      ${fences}
-      ${markers}
-    </svg>`;
+  // keep the canvas matched to the pane as the drawer and window change size
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => { if (map) map.resize(); });
+    ro.observe(host);
+  }
+}
 
-  $$('.vmark', host).forEach(g =>
-    g.addEventListener('click', () => openTelemetry(g.dataset.veh)));
+/** Area-weighted polygon centroid, so labels sit inside concave rings. */
+function ringCentroid(ring) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x0, y0] = ring[j], [x1, y1] = ring[i];
+    const f = x0 * y1 - x1 * y0;
+    a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
+  }
+  if (!a) return ring[0];
+  return [cx / (3 * a), cy / (3 * a)];
+}
+
+/** Markers are created once and moved thereafter — never rebuilt per tick. */
+function updatePins() {
+  if (!map || !mapReady) return;
+  FLEET.filter(v => v.t).forEach(v => {
+    const st = v.state === 'active' ? vehStatus(v) : 'idle';
+    let pin = pins[v.id];
+
+    if (!pin) {
+      const el = document.createElement('div');
+      el.className = 'vpin';
+      el.innerHTML = '<span class="vpin__dot"><span class="vpin__head"></span></span>' +
+                     '<span class="vpin__id">' + esc(v.id) + '</span>';
+      el.addEventListener('click', ev => { ev.stopPropagation(); openTelemetry(v.id); });
+      pin = pins[v.id] = { el, marker: new maplibregl.Marker({ element: el, anchor: 'left' }).setLngLat([v.t.lon, v.t.lat]).addTo(map) };
+    }
+
+    pin.marker.setLngLat([v.t.lon, v.t.lat]);
+    pin.el.className = 'vpin vpin--' + st + (selectedVeh === v.id ? ' vpin--sel' : '');
+    const head = pin.el.querySelector('.vpin__head');
+    if (head) {
+      head.style.display = v.state === 'active' ? '' : 'none';
+      head.style.transform = 'rotate(' + v.t.heading.toFixed(0) + 'deg)';
+    }
+  });
+}
+
+function destroyMap() {
+  if (map) { map.remove(); map = null; mapReady = false; pins = {}; }
 }
 
 function drawStats() {
@@ -221,7 +335,7 @@ function closeTelemetry() {
   selectedVeh = null;
   const tel = $('#tel');
   if (tel) tel.classList.remove('tel--open');
-  drawMap();
+  updatePins();
 }
 
 function renderTelemetry() {
@@ -939,10 +1053,36 @@ function refreshLive() {
   $('#clock').textContent = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
   const onDispatch = !location.hash.replace(/^#\/?/, '').split('/')[0];
-  if (onDispatch) { drawMap(); drawStats(); drawFeed(); patchTelemetry(); }
+  if (onDispatch) { updatePins(); drawStats(); drawFeed(); patchTelemetry(); }
 }
 
+/* ── theme ────────────────────────────────────────────────────
+   Dark is only a set of token overrides, so light mode is the
+   customer design system with nothing added. */
+function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') || 'dark';
+}
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('adv.admin.theme', t); } catch (e) {}
+  const btn = $('#themeBtn');
+  if (btn) {
+    btn.textContent = t === 'dark' ? '☾ Dark' : '☀ Light';
+    btn.setAttribute('aria-pressed', String(t === 'dark'));
+    btn.setAttribute('aria-label', 'Switch to ' + (t === 'dark' ? 'light' : 'dark') + ' mode');
+  }
+  // satellite imagery is bright in either theme; only auto-lift the scrim
+  // when the operator is already choosing a bright UI
+  const m = $('#map');
+  if (m) m.classList.toggle('map--plain', t === 'light');
+  const dim = $('#mapDim');
+  if (dim) dim.setAttribute('aria-pressed', String(t === 'dark'));
+}
+$('#themeBtn').addEventListener('click', () =>
+  applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+
 buildNav();
+applyTheme(currentTheme());
 router();
 onTick(refreshLive);
 setInterval(simTick, 3000);

@@ -10,9 +10,25 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Asap+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+<!-- MapLibre GL: open-source, no vendor lock. Basemap source is swappable in one
+     place (SAT_STYLE in admin.js) — see README for the Mapbox/MapTiler upgrade. -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
 <!-- the customer design system, unchanged — admin.css only re-tones its tokens -->
 <link rel="stylesheet" href="../styles.css">
 <link rel="stylesheet" href="admin.css">
+
+<!-- Set the theme before first paint, or the operator gets a white flash
+     every load — which is exactly what dark mode exists to avoid. -->
+<script>
+  (function () {
+    var t;
+    try { t = localStorage.getItem('adv.admin.theme'); } catch (e) {}
+    if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
 </head>
 <body>
 
@@ -39,6 +55,7 @@
       <div class="actop__right">
         <span class="livedot">Midway yard</span>
         <span class="tabnum" id="clock" style="font-family:var(--font-ui);font-size:14px"></span>
+        <button class="btn btn--ghost btn--sm" id="themeBtn" aria-pressed="false"></button>
         <a class="btn btn--ghost btn--sm" href="../">Customer site ↗</a>
       </div>
     </header>

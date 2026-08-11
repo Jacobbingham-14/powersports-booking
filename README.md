@@ -71,6 +71,39 @@ it, so no two numbers on screen can disagree.
 
 ---
 
+## Operator Command Center (`/admin/`)
+
+Dark-by-default operator console with a **light/dark toggle** in the top bar
+(persisted per browser, defaults to the OS preference). Dark mode is nothing but
+token overrides in `admin/admin.css`, so **light mode is the customer design
+system unchanged** — `--paper`, `--ink`, `--line` and every shadow come straight
+from `styles.css`. Only the status ramp is redefined per theme, because
+`#7FC3A2` is unreadable on white.
+
+### Basemap
+
+Real satellite imagery via **MapLibre GL** + **Esri World Imagery**, which needs
+no API key — it runs with nothing to provision. Swap providers in one place,
+`SAT_STYLE.sources.sat.tiles` in `admin/admin.js`:
+
+| Provider | Free tier | Notes |
+|---|---|---|
+| Esri World Imagery *(current)* | keyless | Attribution required. Check Esri's terms before commercial use. |
+| MapTiler Satellite | ~100k tiles/mo | Token; restrict it by URL — this repo is public. |
+| Mapbox Satellite Streets | 50k loads/mo | Best imagery + labels. Token; restrict by URL. |
+
+Everything else is provider-agnostic: vehicles are lat/lon, geofences are
+GeoJSON polygons, markers are DOM elements. Nothing but that one `tiles` array
+knows who serves the imagery.
+
+Geofences are evaluated **per vehicle category** — land units against the trail
+ring, watercraft against the open-water ring. A single ring flags every jet ski
+as permanently breached, which trains a dispatcher to ignore geofence alerts.
+
+**No auth.** `robots.txt` disallows `/admin/` and the page sends `noindex`, but
+that is obscurity, not access control. Put real auth in front of this before it
+carries live telemetry or real customer names.
+
 ## Design system
 
 Lifted from adventourage.com so this reads as the same company:

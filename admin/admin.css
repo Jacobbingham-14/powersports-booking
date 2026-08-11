@@ -9,51 +9,77 @@
    ============================================================ */
 
 :root {
-  /* ── surfaces ──────────────────────────────────────────────
-     Derived from --sage-deep's hue, not neutral grey, so the dark
-     UI still reads as the same brand rather than a generic admin. */
-  --paper:       #131A18;   /* app background      */
-  --white:       #1B2321;   /* card / panel surface */
-  --surface-2:   #222C29;   /* nested surface       */
-  --surface-3:   #2A3532;   /* hover / active       */
-  --line:        #2C3835;
-  --line-strong: #3C4A46;
-
-  /* ── text ────────────────────────────────────────────────── */
-  --ink:         #EAEFEC;
-  --ink-2:       #B4BFBA;
-  --muted:       #86938E;
-
-  /* ── brand tints, inverted for dark ──────────────────────── */
-  --sage-tint:   #1C2B27;
-  --amber-tint:  #2E2413;
-  --rust-tint:   #2E1C16;
-  --cream:       #F2E9CF;
-
-  /* ── status ramp ──────────────────────────────────────────
-     Brand hues lifted in luminance so they clear 4.5:1 on the dark
-     surfaces. The customer-side values are too dark to read here —
-     same hues, not the same hex. */
-  --ok:          #7FC3A2;   /* from --sage   */
-  --ok-dim:      #2A4038;
-  --warn:        #FFB033;   /* --amber, already reads on dark */
-  --warn-dim:    #3A2C12;
-  --crit:        #F0754E;   /* from --rust   */
-  --crit-dim:    #3A1E16;
-
-  /* shadows do almost nothing on dark — borders carry elevation */
-  --shadow-1: 0 1px 2px rgba(0,0,0,.35);
-  --shadow-2: 0 8px 28px rgba(0,0,0,.45);
-  --shadow-up: 0 -6px 24px rgba(0,0,0,.4);
-
   --nav-w: 208px;
   --feed-w: 316px;
   --hdr-h: 54px;
 }
 
+/* ── DARK (default) ──────────────────────────────────────────
+   Surfaces derive from --sage-deep's hue, not neutral grey, so the
+   dark UI still reads as the same brand rather than a generic admin.
+   Status colors are the brand hues lifted in luminance to clear 4.5:1
+   on these surfaces — same hues, deliberately not the same hex. */
+:root[data-theme="dark"] {
+  --paper:       #131A18;
+  --white:       #1B2321;
+  --surface-2:   #222C29;
+  --surface-3:   #2A3532;
+  --line:        #2C3835;
+  --line-strong: #3C4A46;
+
+  --ink:         #EAEFEC;
+  --ink-2:       #B4BFBA;
+  --muted:       #86938E;
+
+  --sage-tint:   #1C2B27;
+  --amber-tint:  #2E2413;
+  --rust-tint:   #2E1C16;
+  --cream:       #F2E9CF;
+
+  --ok:          #7FC3A2;   /* from --sage */
+  --ok-dim:      #2A4038;
+  --warn:        #FFB033;   /* --amber reads as-is on dark */
+  --warn-dim:    #3A2C12;
+  --crit:        #F0754E;   /* from --rust */
+  --crit-dim:    #3A1E16;
+
+  --nav-bg:      #0E1413;
+  --map-void:    #0C1211;
+  --overlay-bg:  rgba(27,35,33,.92);
+  --stripe:      rgba(255,255,255,.02);
+
+  /* shadows do almost nothing on dark — borders carry elevation */
+  --shadow-1: 0 1px 2px rgba(0,0,0,.35);
+  --shadow-2: 0 8px 28px rgba(0,0,0,.45);
+  --shadow-up: 0 -6px 24px rgba(0,0,0,.4);
+}
+
+/* ── LIGHT ───────────────────────────────────────────────────
+   Deliberately thin: paper/white/ink/line/tints and every shadow
+   come straight from ../styles.css, so light mode IS the customer
+   design system. Only the admin-only tokens are supplied here, and
+   the status ramp is darkened — #7FC3A2 on white is unreadable, so
+   the same hues move the other direction. */
+:root[data-theme="light"] {
+  --surface-2:   #F4F1E7;
+  --surface-3:   #E9E4D5;
+
+  --ok:          #3F7D5F;
+  --ok-dim:      #DFEDE5;
+  --warn:        #A2690A;
+  --warn-dim:    #FBEFD4;
+  --crit:        #B4472C;
+  --crit-dim:    #F8E4DE;
+
+  --nav-bg:      #FFFFFF;
+  --map-void:    #E4E0D3;
+  --overlay-bg:  rgba(255,255,255,.94);
+  --stripe:      rgba(51,55,61,.035);
+}
+
 /* Existing components that hardcoded a light value */
 .chip--sand { background: var(--surface-2); color: var(--ink-2); }
-.input::placeholder { color: #6B776F; }
+.input::placeholder { color: var(--muted); }
 .input, .select, .textarea { background: var(--surface-2); }
 .check { background: var(--surface-2); }
 .check--on { background: var(--sage-tint); border-color: var(--ok); }
@@ -71,14 +97,14 @@ body { background: var(--paper); overflow: hidden; }
 .ac { display: grid; grid-template-columns: var(--nav-w) 1fr; height: 100vh; }
 
 .acnav {
-  background: #0E1413; border-right: 1px solid var(--line);
+  background: var(--nav-bg); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; min-height: 0;
 }
 .acnav__brand {
   display: flex; align-items: center; gap: 9px; height: var(--hdr-h);
   padding: 0 16px; border-bottom: 1px solid var(--line); flex: none;
 }
-.acnav__word { font-family: var(--font-display); font-size: 20px; color: #fff; line-height: 1; }
+.acnav__word { font-family: var(--font-display); font-size: 20px; color: var(--ink); line-height: 1; }
 .acnav__sub {
   font-family: var(--font-ui); font-size: 9px; letter-spacing: .18em;
   color: var(--ok); display: block; margin-top: 1px;
@@ -90,7 +116,7 @@ body { background: var(--paper); overflow: hidden; }
   font-family: var(--font-ui); font-size: 13px; font-weight: 500; letter-spacing: .04em;
 }
 .acnav__list a:hover { background: var(--surface-2); color: var(--ink); }
-.acnav__list a[aria-current="page"] { background: var(--sage-tint); color: #fff; box-shadow: inset 2px 0 0 var(--amber); }
+.acnav__list a[aria-current="page"] { background: var(--sage-tint); color: var(--ink); box-shadow: inset 2px 0 0 var(--amber); }
 .acnav__ico { font-size: 15px; width: 18px; text-align: center; flex: none; }
 .acnav__count {
   margin-left: auto; font-size: 11px; font-family: var(--font-ui);
@@ -127,41 +153,76 @@ body { background: var(--paper); overflow: hidden; }
    MODULE 1 — LIVE DISPATCH MAP
    ============================================================ */
 .dispatch { display: grid; grid-template-columns: 1fr var(--feed-w); height: 100%; min-height: 0; }
-.maprail { position: relative; min-width: 0; overflow: hidden; background: #0C1211; }
+.maprail { position: relative; min-width: 0; overflow: hidden; background: var(--map-void); }
 .map { position: absolute; inset: 0; }
-.map svg { width: 100%; height: 100%; display: block; }
 
-.geo { fill-opacity: .07; stroke-width: 2; stroke-dasharray: 7 5; }
-.geo--allowed { fill: var(--ok);   stroke: var(--ok); }
-.geo--nowake  { fill: var(--warn); stroke: var(--warn); }
-.geo--oob     { fill: var(--crit); stroke: var(--crit); }
-.geo__label {
+/* ── satellite basemap ─────────────────────────────────────────
+   Satellite imagery is bright, which fights the whole reason this UI
+   is dark (glare in a shop or outdoors). A tunable scrim knocks the
+   imagery back so the status markers stay the brightest thing on
+   screen — the dispatcher's eye should land on a red unit, not on
+   a sunlit gravel pit. */
+.map .maplibregl-canvas { filter: saturate(.82) brightness(.72) contrast(1.06); }
+.map--plain .maplibregl-canvas { filter: none; }
+.maplibregl-ctrl-attrib { font-size: 10px; }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: rgba(255,255,255,.7) !important; }
+.maplibregl-ctrl-attrib { background: rgba(0,0,0,.45) !important; }
+.maplibregl-ctrl-group { background: var(--white) !important; border: 1px solid var(--line); }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button span { filter: invert(1); }
+
+/* HTML markers — the SVG .vpin { display: flex; align-items: center; gap: 6px; cursor: pointer; transform: translate(-7px, 0); }
+.vpin__dot {
+  width: 15px; height: 15px; border-radius: 50%; flex: none; position: relative;
+  border: 2px solid var(--map-void); box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 2px 6px rgba(0,0,0,.6);
+}
+.vpin__id {
+  font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: .05em;
+  color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap;
+}
+.vpin--ok   .vpin__dot { background: var(--ok); }
+.vpin--warn .vpin__dot { background: var(--warn); }
+.vpin--crit .vpin__dot { background: var(--crit); }
+.vpin--idle .vpin__dot { background: var(--muted); }
+.vpin--sel  .vpin__dot { box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0,0,0,.7); }
+.vpin--crit .vpin__dot::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 2px solid var(--crit); animation: pinPulse 1.4s ease-out infinite;
+}
+@keyframes pinPulse {
+  0%   { transform: scale(.7); opacity: .9; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+.vpin__head {
+  width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
+  border-bottom: 7px solid #fff; position: absolute; left: 3.5px; top: -9px; transform-origin: 50% 16px;
+}
+
+.geolabel {
+  font-family: var(--font-ui); font-size: 10px; font-weight: 600; letter-spacing: .14em;
+  text-transform: uppercase; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+}
+.geolabel--allowed { color: var(--ok); }
+.geolabel--nowake  { color: var(--warn); }
+.geolabel--oob     { color: var(--crit); }
+
+.maptoggle { position: absolute; left: 14px; bottom: 26px; display: flex; gap: 6px; z-index: 5; }
+.maptoggle button {
+  font-family: var(--font-ui); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  padding: 7px 12px; border-radius: var(--r); cursor: pointer;
+  background: var(--overlay-bg); border: 1px solid var(--line); color: var(--ink-2);
+}
+.maptoggle button[aria-pressed="true"] { background: var(--amber); color: #2A1C04; border-color: var(--amber); }
+
   font-family: var(--font-ui); font-size: 8px; letter-spacing: .16em;
   text-transform: uppercase; fill: currentColor; opacity: .75;
 }
-.trail { fill: none; stroke: #33413D; stroke-width: 2.4; stroke-linecap: round; }
-.trail--main { stroke: #3E4E49; stroke-width: 3.4; }
-.contour { fill: none; stroke: #1D2725; stroke-width: 1.2; }
-.water { fill: #17282F; stroke: #23404A; stroke-width: 1.5; }
 
-.vmark { cursor: pointer; }
-.vmark__hit { fill: transparent; }
-.vmark__dot { stroke: #0C1211; stroke-width: 2; }
-.vmark__ring { fill: none; stroke-width: 2; opacity: .9; }
-.vmark__id {
   font-family: var(--font-ui); font-size: 8.5px; font-weight: 600; letter-spacing: .06em;
   fill: var(--ink); paint-order: stroke; stroke: #0C1211; stroke-width: 3px;
 }
-.vmark--ok   .vmark__dot { fill: var(--ok); }
-.vmark--warn .vmark__dot { fill: var(--warn); }
-.vmark--crit .vmark__dot { fill: var(--crit); }
-.vmark--crit .vmark__ring { stroke: var(--crit); animation: ringPulse 1.4s ease-out infinite; }
-.vmark--sel  .vmark__ring { stroke: #fff; opacity: 1; }
-@keyframes ringPulse {
-  0%   { r: 9;  opacity: .9; }
-  100% { r: 22; opacity: 0; }
 }
-.vmark__idle { fill: var(--muted); }
 
 .maphud {
   position: absolute; left: 14px; top: 14px; display: grid; gap: 8px;
@@ -174,7 +235,7 @@ body { background: var(--paper); overflow: hidden; }
 
 .mapstats { position: absolute; right: 14px; top: 14px; display: flex; gap: 8px; }
 .mapstat {
-  background: rgba(27,35,33,.92); border: 1px solid var(--line);
+  background: var(--overlay-bg); border: 1px solid var(--line);
   border-radius: var(--r); padding: 8px 13px; text-align: center; min-width: 74px;
 }
 .mapstat b { display: block; font-family: var(--font-display); font-size: 24px; line-height: 1; }
@@ -353,7 +414,7 @@ body { background: var(--paper); overflow: hidden; }
 .gantt__veh span { font-size: 12px; color: var(--muted); }
 .gantt__lane { position: relative; height: 52px; display: grid; }
 .gantt__cell { border-left: 1px solid var(--line); }
-.gantt__cell--we { background: rgba(255,255,255,.02); }
+.gantt__cell--we { background: var(--stripe); }
 .gantt__lane--over { background: var(--sage-tint); }
 
 .gbar {
