@@ -188,11 +188,11 @@ function weatherPanel(startISO, endISO) {
           <i>${d.icon}</i>
           <span>${d.hi}°</span>
           <em>${d.lo}°</em>
+          <small>💧 ${d.precipPct}%</small>
         </div>`).join('')}
     </div>
     <p class="wx__meta mt-s">${esc(WEATHER.detail)}</p>
     ${f.beyond > 0 ? `<p class="wx__meta">First ${f.days.length} of ${f.total} days shown — the rest are past the forecast.</p>` : ''}
-    <p class="wx__call">${esc(forecastCall(f.days))}</p>
   </div>`;
 }
 

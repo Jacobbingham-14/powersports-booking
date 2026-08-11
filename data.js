@@ -258,19 +258,9 @@ function forecastFor(startISO, endISO) {
   };
 }
 
-/** Advisory derived from the actual rows shown, so it can't contradict them. */
-function forecastCall(rows) {
-  if (!rows.length) return '';
-  const wet = rows.filter(r => r.precipPct >= 40);
-  if (wet.length) {
-    return wet.length === rows.length
-      ? 'Storms across your whole window. Rides go out rain or shine, but a free reschedule is one text away.'
-      : 'Storms build in the afternoon on ' + fmtDate(wet[0].date, { weekday: 'long' }) +
-        ' — morning slots are the safer pick.';
-  }
-  if (rows.every(r => r.hi >= 75)) return 'Hot and dry across your dates. Bring twice the water you think you need.';
-  return 'Good riding window across your dates.';
-}
+/* Deliberately no advisory/recommendation copy here. The widget reports
+   conditions and the customer decides — we don't talk anyone out of a
+   rental they already wanted. */
 
 /* ============================================================
    WAIVER — signed before payment (PRD §3)
