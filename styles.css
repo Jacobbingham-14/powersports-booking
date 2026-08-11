@@ -364,6 +364,17 @@ h1,h2,h3,h4,p { margin: 0; }
 /* ── checkout layout ───────────────────────────────────────── */
 .checkout { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(300px, .85fr); gap: 26px; align-items: start; }
 .summary { position: sticky; top: calc(var(--hdr-h) + 16px); }
+
+/* Sticks the whole right column as one unit, so anything stacked under
+   the price panel (weather) travels with it instead of scrolling away. */
+.rail { display: grid; gap: 16px; align-content: start; }
+/* Height gate as well as width: on a short screen a sticky rail this tall
+   would fill the viewport, so it scrolls with the page instead. Avoids
+   pinning something taller than the space available to show it. */
+@media (min-width: 901px) and (min-height: 720px) {
+  .rail { position: sticky; top: calc(var(--hdr-h) + 16px); }
+}
+
 @media (max-width: 900px) {
   .checkout { grid-template-columns: 1fr; }
   .summary { position: static; order: -1; }

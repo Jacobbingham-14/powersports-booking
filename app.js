@@ -468,8 +468,8 @@ function viewMachine(r) {
         </div>
       </div>
 
-      <div>
-        <div class="panel summary">
+      <div class="rail">
+        <div class="panel">
           <p class="price"><b>${money0(m.dayRate)}</b> <span>/ day</span></p>
           <p class="small">Half day ${money0(m.halfRate)} · ${money0(m.deposit)} refundable hold</p>
           <hr class="hr">
@@ -477,7 +477,7 @@ function viewMachine(r) {
           <button class="btn btn--amber btn--block btn--lg mt-m" id="startBook">Pick your dates</button>
           <p class="small mt-s" style="text-align:center">No charge until step 4. Waiver first.</p>
         </div>
-        <div class="mt-m" id="wxSlot"></div>
+        <div id="wxSlot"></div>
       </div>
     </div>
   </div>`;
