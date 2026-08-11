@@ -10,43 +10,47 @@
      [API]  the booking API in ../data.js (contracts, customers)
    ============================================================ */
 
-/* ── map projection ────────────────────────────────────────────
-   Real build swaps this for a tile provider (Mapbox GL / MapLibre).
-   The SVG canvas is 1000x620 and covers this lat/lon window around
-   Midway, UT. Keeping the projection isolated in one place means the
-   markers are already lat/lon driven when tiles land. */
-const MAP_BOUNDS = { west: -111.560, east: -111.380, south: 40.455, north: 40.575 };
-const MAP_W = 1000, MAP_H = 620;
-
-function project(lon, lat) {
-  const x = ((lon - MAP_BOUNDS.west) / (MAP_BOUNDS.east - MAP_BOUNDS.west)) * MAP_W;
-  const y = ((MAP_BOUNDS.north - lat) / (MAP_BOUNDS.north - MAP_BOUNDS.south)) * MAP_H;
-  return [x, y];
-}
+/* ── map window ────────────────────────────────────────────────
+   Initial camera framing. MapLibre owns the projection now. */
+const MAP_BOUNDS = { west: -111.620, east: -111.440, south: 40.400, north: 40.590 };
 
 /* ── geofences ─────────────────────────────────────────────────
    [FLEET] Operator-drawn in the real product; polygons stored as
    lat/lon rings and evaluated server-side on every GPS ping. */
+/* PLACEHOLDER GEOMETRY — see "Redrawing zones" in the README.
+   gf-lake was traced off Esri imagery and does follow the real Deer Creek
+   Reservoir shoreline. The two land rings are plausible mountain terrain
+   west of Midway, NOT surveyed boundaries, and must be redrawn against the
+   operator's actual permits before anything relies on them. */
 const GEOFENCES = [
   {
     id: 'gf-wasatch', kind: 'allowed', label: 'Approved trail system',
     // land units only — judging a jet ski against the trail ring would
     // alarm permanently and train the dispatcher to ignore geofences
     applies: ['utv', 'atv', 'snowmobile'],
-    ring: [[-111.545,40.548],[-111.470,40.560],[-111.412,40.534],[-111.406,40.494],[-111.455,40.470],[-111.522,40.482],[-111.548,40.516]]
+    ring: [[-111.600,40.555],[-111.545,40.572],[-111.495,40.552],[-111.472,40.520],
+           [-111.482,40.492],[-111.545,40.486],[-111.598,40.508]]
   },
   {
     id: 'gf-lake', kind: 'allowed', label: 'Open water · watercraft',
     applies: ['jetski'],
-    ring: [[-111.541,40.484],[-111.492,40.472],[-111.478,40.450],[-111.518,40.443],[-111.546,40.457]]
+    // traced from satellite imagery of Deer Creek Reservoir
+    ring: [[-111.4843,40.4698],[-111.4851,40.4650],[-111.4851,40.4602],[-111.4868,40.4549],
+           [-111.4940,40.4500],[-111.5016,40.4452],[-111.5033,40.4404],[-111.5063,40.4356],
+           [-111.5088,40.4307],[-111.5084,40.4254],[-111.5113,40.4206],[-111.5054,40.4158],
+           [-111.5029,40.4158],[-111.5029,40.4206],[-111.5008,40.4254],[-111.4949,40.4307],
+           [-111.4949,40.4356],[-111.4915,40.4404],[-111.4822,40.4452],[-111.4834,40.4500],
+           [-111.4788,40.4549],[-111.4805,40.4602],[-111.4813,40.4650],[-111.4826,40.4698]]
   },
   {
     id: 'gf-deercreek', kind: 'nowake', label: 'No-wake · marina',
-    ring: [[-111.532,40.478],[-111.500,40.472],[-111.494,40.462],[-111.526,40.462]]
+    // north basin of the reservoir, inside gf-lake
+    ring: [[-111.4843,40.4698],[-111.4851,40.4650],[-111.4851,40.4602],[-111.4868,40.4549],
+           [-111.4788,40.4549],[-111.4805,40.4602],[-111.4813,40.4650],[-111.4826,40.4698]]
   },
   {
     id: 'gf-private', kind: 'oob', label: 'Out of bounds · private land',
-    ring: [[-111.404,40.556],[-111.384,40.560],[-111.382,40.532],[-111.402,40.530]]
+    ring: [[-111.556,40.540],[-111.534,40.544],[-111.530,40.527],[-111.552,40.524]]
   }
 ];
 
@@ -67,18 +71,6 @@ function inFence(lon, lat, ring) {
   return inside;
 }
 
-/* ── decorative terrain ────────────────────────────────────────
-   Placeholder for real tiles. Drawn once, never simulated. */
-const TRAILS = [
-  { main: true,  pts: [[-111.540,40.512],[-111.505,40.526],[-111.468,40.522],[-111.436,40.536],[-111.410,40.528]] },
-  { main: true,  pts: [[-111.538,40.500],[-111.500,40.492],[-111.462,40.498],[-111.428,40.486],[-111.408,40.494]] },
-  { main: false, pts: [[-111.505,40.526],[-111.498,40.505],[-111.500,40.492]] },
-  { main: false, pts: [[-111.468,40.522],[-111.474,40.508],[-111.462,40.498]] },
-  { main: false, pts: [[-111.436,40.536],[-111.444,40.514],[-111.428,40.486]] },
-  { main: false, pts: [[-111.520,40.540],[-111.505,40.526]] }
-];
-const LAKE = [[-111.536,40.480],[-111.496,40.470],[-111.482,40.452],[-111.516,40.446],[-111.540,40.458]];
-
 /* ── the fleet ─────────────────────────────────────────────────
    id/model/engineHours are [FLEET]-owned per the API contract.
    Everything under `t` is live [CAN]/[GPS] telemetry. */
@@ -97,7 +89,7 @@ const FLEET = [
     engineHours: 412, state: 'active',
     contract: { id: 'R-2214', customer: 'M. Alvarez', phone: '+14355550142',
                 deposit: 'held', waiver: 'signed', photos: 4, start: '08:12a' },
-    t: { lon: -111.468, lat: 40.522, heading: 74, speed: 24.6, rpm: 4200, fuel: 62, oil: 88,
+    t: { lon: -111.520, lat: 40.530, heading: 74, speed: 24.6, rpm: 4200, fuel: 62, oil: 88,
          wheel: -9, distance: 18.4, movingSec: 6120, topSpeed: 46.2, avgSpeed: 21.8,
          elevGain: 1180, peakLat: 1.34, coldStartRpmFlag: false,
          history: [0,4,12,19,26,31,28,22,17,24,33,38,44,46,41,35,29,24,27,31,25,22,26,24] }
@@ -106,7 +98,7 @@ const FLEET = [
     engineHours: 388, state: 'active',
     contract: { id: 'R-2219', customer: 'T. Whitfield', phone: '+14355550188',
                 deposit: 'held', waiver: 'signed', photos: 4, start: '09:00a' },
-    t: { lon: -111.436, lat: 40.536, heading: 128, speed: 38.2, rpm: 7300, fuel: 41, oil: 72,
+    t: { lon: -111.545, lat: 40.545, heading: 128, speed: 38.2, rpm: 7300, fuel: 41, oil: 72,
          wheel: 14, distance: 26.1, movingSec: 7440, topSpeed: 58.9, avgSpeed: 24.4,
          elevGain: 1620, peakLat: 1.61, coldStartRpmFlag: true,
          history: [0,8,18,29,37,44,51,58,49,41,36,42,47,53,44,38,33,39,45,40,36,38,40,38] }
@@ -115,7 +107,7 @@ const FLEET = [
     engineHours: 96, state: 'active',
     contract: { id: 'R-2221', customer: 'K. Osei', phone: '+14355550110',
                 deposit: 'held', waiver: 'signed', photos: 4, start: '10:30a' },
-    t: { lon: -111.446, lat: 40.528, heading: 22, speed: 12.1, rpm: 2600, fuel: 78, oil: 91,
+    t: { lon: -111.500, lat: 40.521, heading: 22, speed: 12.1, rpm: 2600, fuel: 78, oil: 91,
          wheel: -3, distance: 7.2, movingSec: 2760, topSpeed: 31.4, avgSpeed: 14.8,
          elevGain: 420, peakLat: 0.71, coldStartRpmFlag: false,
          history: [0,3,9,14,18,22,19,15,11,16,21,25,29,31,24,19,14,12,15,13,11,12,13,12] }
@@ -124,7 +116,7 @@ const FLEET = [
     engineHours: 233, state: 'active',
     contract: { id: 'R-2223', customer: 'D. Reyes', phone: '+14355550164',
                 deposit: 'pending', waiver: 'signed', photos: 2, start: '11:05a' },
-    t: { lon: -111.500, lat: 40.492, heading: 250, speed: 19.4, rpm: 3900, fuel: 15, oil: 84,
+    t: { lon: -111.560, lat: 40.505, heading: 250, speed: 19.4, rpm: 3900, fuel: 15, oil: 84,
          wheel: 6, distance: 22.8, movingSec: 5280, topSpeed: 41.0, avgSpeed: 19.9,
          elevGain: 890, peakLat: 0.94, coldStartRpmFlag: false,
          history: [0,6,14,20,25,30,27,21,18,23,28,34,38,41,33,27,22,19,21,24,20,18,20,19] }
@@ -133,7 +125,7 @@ const FLEET = [
     engineHours: 147, state: 'active',
     contract: { id: 'R-2225', customer: 'J. Pak', phone: '+14355550131',
                 deposit: 'held', waiver: 'signed', photos: 4, start: '11:40a' },
-    t: { lon: -111.505, lat: 40.456, heading: 310, speed: 31.8, rpm: 6100, fuel: 54, oil: 90,
+    t: { lon: -111.498, lat: 40.4400, heading: 310, speed: 31.8, rpm: 6100, fuel: 54, oil: 90,
          wheel: -18, distance: 14.6, movingSec: 3600, topSpeed: 49.7, avgSpeed: 26.2,
          elevGain: 0, peakLat: 1.12, coldStartRpmFlag: false,
          history: [0,10,22,31,38,44,49,42,35,29,34,40,46,43,37,32,28,33,36,34,30,32,33,32] }
@@ -141,14 +133,14 @@ const FLEET = [
   veh('VEH-06', 'Sea-Doo Spark TRIXX', 'jetski', {
     engineHours: 205, state: 'idle',
     contract: null,
-    t: { lon: -111.528, lat: 40.474, heading: 0, speed: 0, rpm: 0, fuel: 88, oil: 93,
+    t: { lon: -111.4830, lat: 40.4610, heading: 0, speed: 0, rpm: 0, fuel: 88, oil: 93,
          wheel: 0, distance: 0, movingSec: 0, topSpeed: 0, avgSpeed: 0,
          elevGain: 0, peakLat: 0, coldStartRpmFlag: false, history: new Array(24).fill(0) }
   }),
   veh('VEH-07', 'Ski-Doo Summit X 850', 'snowmobile', { engineHours: 512, state: 'maintenance' }),
   veh('VEH-08', 'Ski-Doo Renegade', 'snowmobile', { engineHours: 341, state: 'maintenance' }),
   veh('VEH-09', 'Polaris RZR Pro XP', 'utv', { engineHours: 178, state: 'idle',
-    t: { lon: -111.534, lat: 40.508, heading: 0, speed: 0, rpm: 0, fuel: 95, oil: 96,
+    t: { lon: -111.530, lat: 40.515, heading: 0, speed: 0, rpm: 0, fuel: 95, oil: 96,
          wheel: 0, distance: 0, movingSec: 0, topSpeed: 0, avgSpeed: 0, elevGain: 0,
          peakLat: 0, coldStartRpmFlag: false, history: new Array(24).fill(0) } }),
   veh('VEH-10', 'Can-Am Outlander MAX', 'atv', { engineHours: 88, state: 'offline' })

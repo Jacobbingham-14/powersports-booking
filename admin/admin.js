@@ -80,6 +80,8 @@ function viewDispatch() {
         </div>
         <div class="mapstats" id="mapStats"></div>
         <div class="maptoggle" role="group" aria-label="Basemap">
+          ${BASEMAPS.map(b => `<button type="button" data-base="${b.id}" aria-pressed="${b.id === activeBase}">${b.label}</button>`).join('')}
+          <span class="maptoggle__sep"></span>
           <button type="button" id="mapDim" aria-pressed="true">Glare guard</button>
           <button type="button" id="mapFit">Fit fleet</button>
         </div>
@@ -101,6 +103,9 @@ function viewDispatch() {
   const dark = currentTheme() === 'dark';
   $('#map').classList.toggle('map--plain', !dark);
   $('#mapDim').setAttribute('aria-pressed', String(dark));
+
+  $$('[data-base]').forEach(b => b.addEventListener('click', () => setBasemap(b.dataset.base)));
+  setBasemap(activeBase);
 
   $('#mapDim').addEventListener('click', e => {
     const on = e.target.getAttribute('aria-pressed') === 'true';
@@ -124,20 +129,49 @@ function viewDispatch() {
    Mapbox or MapTiler when you have a token — everything else here
    is provider-agnostic because it is all lat/lon + GeoJSON.
    ============================================================ */
+const BASEMAPS = [
+  { id: 'sat', label: 'Satellite', maxzoom: 19,
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
+
+  // USGS is public domain and US-wide — actual topo quads with contours and
+  // named trails, which is what matters for routing a machine off-pavement.
+  { id: 'topo', label: 'Topo', maxzoom: 16,
+    tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}'],
+    attribution: 'USGS The National Map' },
+
+  { id: 'hybrid', label: 'Hybrid', maxzoom: 16,
+    tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}'],
+    attribution: 'USGS The National Map' }
+];
+let activeBase = 'sat';
+
+/* All three basemaps ship in the style and we toggle visibility. Swapping the
+   whole style instead would tear down the geofence layers and every marker. */
 const SAT_STYLE = {
   version: 8,
-  sources: {
-    sat: {
-      type: 'raster', tileSize: 256, maxzoom: 19,
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics'
-    }
-  },
-  layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#0C1211' } },
-    { id: 'sat', type: 'raster', source: 'sat' }
-  ]
+  sources: BASEMAPS.reduce((acc, b) => {
+    acc[b.id] = { type: 'raster', tileSize: 256, maxzoom: b.maxzoom, tiles: b.tiles, attribution: b.attribution };
+    return acc;
+  }, {}),
+  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0C1211' } }].concat(
+    BASEMAPS.map(b => ({
+      id: 'base-' + b.id, type: 'raster', source: b.id,
+      layout: { visibility: b.id === 'sat' ? 'visible' : 'none' }
+    })))
 };
+
+function setBasemap(id) {
+  activeBase = id;
+  if (map && mapReady) {
+    BASEMAPS.forEach(b =>
+      map.setLayoutProperty('base-' + b.id, 'visibility', b.id === id ? 'visible' : 'none'));
+  }
+  $$('[data-base]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.base === id)));
+  // topo is already flat and pale; the glare scrim is tuned for imagery
+  const m = $('#map');
+  if (m) m.classList.toggle('map--topo', id === 'topo');
+}
 
 const FENCE_PAINT = {
   allowed: { fill: '#7FC3A2', line: '#7FC3A2' },
@@ -170,7 +204,8 @@ function drawMap() {
     style: SAT_STYLE,
     center: [(MAP_BOUNDS.west + MAP_BOUNDS.east) / 2, (MAP_BOUNDS.south + MAP_BOUNDS.north) / 2],
     zoom: 11.4,
-    attributionControl: { compact: true }
+    attributionControl: { compact: true },
+    preserveDrawingBuffer: true   // lets the canvas be read back (imagery sampling, exports)
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
@@ -203,6 +238,7 @@ function drawMap() {
     });
 
     mapReady = true;
+    setBasemap(activeBase);
     map.resize();          // container may not have settled when the map was built
     updatePins();
   });
