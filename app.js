@@ -158,26 +158,41 @@ function machineCard(m, dates) {
   </a>`;
 }
 
-function weatherPanel() {
+/* Weather is tied to the selected dates, never shown speculatively.
+   Renders nothing before a date is picked, a short honest note when the
+   trip is past the forecast horizon, and the actual rental days when
+   it isn't. */
+function weatherPanel(startISO, endISO) {
+  if (!startISO) return '';
+  const f = forecastFor(startISO, endISO || startISO);
+
+  if (!f.days.length) {
+    return `
+    <div class="wx wx--note">
+      <span class="eyebrow" style="color:var(--sage-deep)">Conditions</span>
+      <p class="mt-s">Your dates are past the ${WEATHER.horizonDays}-day forecast, so we won't guess.
+      <b>We'll text you the conditions two days before you ride</b> — and weather closures are always refunded in full.</p>
+    </div>`;
+  }
+
   return `
   <div class="panel wx">
     <div class="panel__hd">
-      <span class="eyebrow" style="color:rgba(255,255,255,.7)">Conditions · ${esc(WEATHER.place)}</span>
+      <span class="eyebrow" style="color:rgba(255,255,255,.7)">Your dates · ${esc(WEATHER.place)}</span>
       <span class="small" style="color:rgba(255,255,255,.6)">Updated 12 min ago</span>
     </div>
-    <div class="wx__now">
-      <span style="font-size:40px">${WEATHER.icon}</span>
-      <div>
-        <div class="wx__temp">${WEATHER.tempF}°</div>
-        <p class="wx__meta">${esc(WEATHER.cond)} · wind ${WEATHER.windMph} mph</p>
-      </div>
+    <div class="wx__days" style="grid-template-columns:repeat(${Math.min(f.days.length, 5)},1fr)">
+      ${f.days.map(d => `
+        <div class="wx__day wx__day--in">
+          <b>${esc(fmtDate(d.date, { weekday: 'short' })).toUpperCase()}</b>
+          <i>${d.icon}</i>
+          <span>${d.hi}°</span>
+          <em>${d.lo}°</em>
+        </div>`).join('')}
     </div>
     <p class="wx__meta mt-s">${esc(WEATHER.detail)}</p>
-    <div class="wx__days">
-      ${WEATHER.days.map(d => `
-        <div class="wx__day"><b>${esc(d.d)}</b><i>${d.icon}</i><span>${d.hi}°</span></div>`).join('')}
-    </div>
-    <p class="wx__call">${esc(WEATHER.call)}</p>
+    ${f.beyond > 0 ? `<p class="wx__meta">First ${f.days.length} of ${f.total} days shown — the rest are past the forecast.</p>` : ''}
+    <p class="wx__call">${esc(forecastCall(f.days))}</p>
   </div>`;
 }
 
@@ -239,7 +254,7 @@ function viewHome() {
           <div class="hero__stat"><b>7a–8p</b><span>Pickup daily</span></div>
         </div>
       </div>
-      <div class="hero__art" style="padding-bottom:70px">
+      <div class="hero__art" style="padding-bottom:34px">
         <div class="modeswitch" role="group" aria-label="How would you like to start?">
           <button type="button" data-mode="date"    aria-pressed="${s.mode === 'date'}">Start with dates</button>
           <button type="button" data-mode="machine" aria-pressed="${s.mode === 'machine'}">Start with a machine</button>
@@ -248,10 +263,6 @@ function viewHome() {
       </div>
     </div>
   </section>
-
-  <div class="wrap" style="margin-top:-52px;position:relative;z-index:3">
-    ${weatherPanel()}
-  </div>
 
   <div class="wrap page">
     <div class="sec__hd">
@@ -432,7 +443,7 @@ function viewMachine(r) {
           </div>
         </div>
 
-        <div class="panel mt-l" id="calPanel">
+        <div class="panel mt-l scroll-anchor" id="calPanel" tabindex="-1">
           <div class="panel__hd">
             <div>
               <span class="eyebrow">Live availability</span>
@@ -463,10 +474,10 @@ function viewMachine(r) {
           <p class="small">Half day ${money0(m.halfRate)} · ${money0(m.deposit)} refundable hold</p>
           <hr class="hr">
           <div id="selBox"></div>
-          <button class="btn btn--amber btn--block btn--lg mt-m" id="startBook" disabled>Select your dates</button>
+          <button class="btn btn--amber btn--block btn--lg mt-m" id="startBook">Pick your dates</button>
           <p class="small mt-s" style="text-align:center">No charge until step 4. Waiver first.</p>
         </div>
-        <div class="mt-m">${weatherPanel()}</div>
+        <div class="mt-m" id="wxSlot"></div>
       </div>
     </div>
   </div>`;
@@ -502,9 +513,12 @@ function viewMachine(r) {
   function renderSel() {
     const box = $('#selBox');
     const btn = $('#startBook');
+    $('#wxSlot').innerHTML = weatherPanel(sel.start, sel.end || sel.start);
+
     if (!sel.start) {
       box.innerHTML = '<p class="small">Tap a start day on the calendar. Tap again to set your return.</p>';
-      btn.disabled = true; btn.textContent = 'Select your dates';
+      // stays enabled — it jumps to the calendar instead of doing nothing
+      btn.textContent = 'Pick your dates ↓';
       return;
     }
     const end = sel.end || sel.start;
@@ -517,12 +531,20 @@ function viewMachine(r) {
         <div class="lines__row"><span>${days} ${days === 1 ? 'day' : 'days'}</span><span>${money0(est)}</span></div>
       </div>
       ${!sel.end ? '<p class="small mt-s">Same-day return. Tap a later day to extend.</p>' : ''}`;
-    btn.disabled = false;
     btn.textContent = 'Continue →';
   }
 
   $('#startBook').addEventListener('click', () => {
-    if (!sel.start) return;
+    if (!sel.start) {
+      // no dates yet: take them to the calendar rather than dead-ending
+      const panel = $('#calPanel');
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      panel.focus({ preventScroll: true });   // also the feedback for keyboard/SR users
+      panel.classList.remove('panel--flash');
+      void panel.offsetWidth;                 // restart the animation
+      panel.classList.add('panel--flash');    // covers "already in view", where nothing moves
+      return;
+    }
     store.draft = {
       machineId: m.id,
       start: sel.start,

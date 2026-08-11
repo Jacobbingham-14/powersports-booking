@@ -221,6 +221,11 @@ function isRangeOpen(machineId, startISO, endISO) {
    WEATHER — PRD §5
    Live version: GET api.openweathermap.org/data/2.5/forecast
    ?lat=40.512&lon=-111.474 (Midway, UT). Free tier covers MVP.
+
+   The free tier forecasts 5 days out. Most rentals are booked further
+   ahead than that, so the forecast is keyed to real dates and simply
+   isn't shown when the trip falls past the horizon — better than
+   implying we know the weather three weeks from now.
    ============================================================ */
 const WEATHER = {
   place: 'Midway, UT',
@@ -229,15 +234,43 @@ const WEATHER = {
   icon: '⛅',
   windMph: 8,
   detail: 'Trails dry above 7,000 ft · dust moderate',
-  call: 'Good riding window. Afternoon storms build after 4p Thursday — morning slots are the safer pick.',
-  days: [
-    { d: 'THU', icon: '⛅', hi: 74 },
-    { d: 'FRI', icon: '☀️', hi: 79 },
-    { d: 'SAT', icon: '☀️', hi: 81 },
-    { d: 'SUN', icon: '🌦️', hi: 68 },
-    { d: 'MON', icon: '⛅', hi: 72 }
+  horizonDays: 5,
+  forecast: [
+    { date: isoOffset(0), icon: '⛅',  hi: 74, lo: 52, cond: 'Partly cloudy',   precipPct: 10 },
+    { date: isoOffset(1), icon: '☀️', hi: 79, lo: 55, cond: 'Clear',           precipPct: 0  },
+    { date: isoOffset(2), icon: '☀️', hi: 81, lo: 57, cond: 'Clear',           precipPct: 5  },
+    { date: isoOffset(3), icon: '🌦️', hi: 68, lo: 51, cond: 'PM thunderstorms', precipPct: 55 },
+    { date: isoOffset(4), icon: '⛅',  hi: 72, lo: 50, cond: 'Partly cloudy',   precipPct: 20 }
   ]
 };
+
+/** Forecast rows covering a rental range, plus how much of it we can see. */
+function forecastFor(startISO, endISO) {
+  const days = eachDay(startISO, endISO);
+  const covered = days
+    .map(d => WEATHER.forecast.find(f => f.date === d))
+    .filter(Boolean);
+  return {
+    days: covered,
+    total: days.length,
+    beyond: days.length - covered.length,
+    lastDate: WEATHER.forecast[WEATHER.forecast.length - 1].date
+  };
+}
+
+/** Advisory derived from the actual rows shown, so it can't contradict them. */
+function forecastCall(rows) {
+  if (!rows.length) return '';
+  const wet = rows.filter(r => r.precipPct >= 40);
+  if (wet.length) {
+    return wet.length === rows.length
+      ? 'Storms across your whole window. Rides go out rain or shine, but a free reschedule is one text away.'
+      : 'Storms build in the afternoon on ' + fmtDate(wet[0].date, { weekday: 'long' }) +
+        ' — morning slots are the safer pick.';
+  }
+  if (rows.every(r => r.hi >= 75)) return 'Hot and dry across your dates. Bring twice the water you think you need.';
+  return 'Good riding window across your dates.';
+}
 
 /* ============================================================
    WAIVER — signed before payment (PRD §3)
