@@ -40,3 +40,10 @@
 -- provably matches the live database, rather than a retyped copy that
 -- may drift. Do this before writing 0004 (RLS policies).
 -- ------------------------------------------------------------
+
+-- Followed by, in Supabase history:
+--   20260811…  public_read_and_availability  — anon may read tenants+machines only;
+--              availability comes from a security-definer function returning
+--              (machine, day, free?) so bookings are never exposed.
+--   20260811…  seed_adventourage             — tenant #1, 9 machines, pricing
+--              rules, buffers, 5 bookings and one maintenance hold.

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integration demo — Talus booking widget</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Asap+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Deliberately NOT our design system — this stands in for the operator's
+     own theme, with its own fonts, spacing and colours, to prove the widget
+     survives dropping into a site it knows nothing about. */
+  *,*::before,*::after{box-sizing:border-box}
+  body{margin:0;font-family:'Asap Condensed',system-ui,sans-serif;color:#33373D;background:#fff;font-size:17px;line-height:1.5}
+  .demobar{background:#111;color:#fff;text-align:center;font:600 12px/1.6 Oswald,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:7px 12px}
+  .demobar b{color:#FFB033}
+  .util{background:#FFB033;color:#4A3208;font:600 12px/1 Oswald,sans-serif;letter-spacing:.06em}
+  .util div{max-width:1120px;margin:auto;padding:9px 18px;display:flex;gap:18px;justify-content:flex-end}
+  header{background:#5C847C;color:#fff}
+  header div{max-width:1120px;margin:auto;padding:0 18px;height:74px;display:flex;align-items:center;gap:26px}
+  .word{font-family:'Bebas Neue',Impact,sans-serif;font-size:30px;letter-spacing:.02em;margin-right:auto}
+  nav a{color:#fff;text-decoration:none;font:500 14px/1 Oswald,sans-serif;letter-spacing:.05em;opacity:.9;margin-left:22px}
+  .cta{background:#FFB033;color:#3B2705;padding:11px 20px;border-radius:6px;font:600 13px/1 Oswald,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+  .hero{background:#3F5F58;color:#fff;padding:70px 18px 80px;text-align:center}
+  .hero h1{font-family:'Bebas Neue',Impact,sans-serif;font-size:clamp(40px,7vw,72px);margin:0 0 14px;line-height:.95;font-weight:400}
+  .hero p{max-width:56ch;margin:auto;opacity:.85;font-size:19px}
+  main{max-width:1120px;margin:auto;padding:0 18px}
+  .lead{margin:-46px auto 0;position:relative;z-index:2}
+  section{padding:54px 0;border-top:1px solid #E6E2D8}
+  h2{font-family:'Bebas Neue',Impact,sans-serif;font-size:36px;font-weight:400;margin:0 0 12px}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:26px;margin-top:22px}
+  .cols p{color:#5C6069;font-size:16px}
+  footer{background:#2C4741;color:rgba(255,255,255,.75);padding:34px 18px;margin-top:40px;font-size:15px}
+  footer div{max-width:1120px;margin:auto}
+  .note{background:#FFF4D8;border-left:4px solid #FFB033;padding:14px 16px;border-radius:0 8px 8px 0;font-size:15px;margin-top:22px}
+  code{background:#2C4741;color:#EAF0EC;padding:14px 16px;border-radius:8px;display:block;white-space:pre;overflow-x:auto;font-size:13.5px;line-height:1.7;margin-top:12px}
+</style>
+</head>
+<body>
+
+<div class="demobar">Integration demo &mdash; a stand-in for the operator's own website. <b>Only the booking box below is ours.</b></div>
+
+<div class="util"><div><span>+1 435-315-2234</span><span>INFO@ADVENTOURAGE.COM</span></div></div>
+<header><div>
+  <span class="word">ADVENTOURAGE</span>
+  <nav><a href="#">SNOW</a><a href="#">SUN</a><a href="#">ACCOMMODATIONS</a><a href="#">ABOUT</a><a href="#">FAQs</a></nav>
+  <a class="cta" href="#book">Book Now!</a>
+</div></header>
+
+<div class="hero">
+  <h1>MOUNTAIN MEDICINE</h1>
+  <p>Utah's premier adventure company, curating epic outdoor experiences at the foothills of the Wasatch and Uinta ranges.</p>
+</div>
+
+<main>
+  <!-- ══ everything between these comments is the entire integration ══ -->
+  <div class="lead" id="book">
+    <div id="talus-booking"></div>
+  </div>
+  <script src="../embed/embed.js" data-tenant="adventourage" defer></script>
+  <!-- ══ end integration ══ -->
+
+  <section>
+    <h2>WHAT JUST HAPPENED</h2>
+    <p>The box above is served by Talus and rendered inside this page. It is reading Adventourage's
+       own brand colours, fleet, prices and <em>live</em> availability out of the database — nothing on
+       this page hardcodes any of it. Book a machine on the real site and it disappears from here.</p>
+    <p>It runs in a Shadow DOM, so this page's stylesheet cannot leak into the widget and the widget's
+       cannot leak out. That is what stops it breaking on a WordPress theme.</p>
+    <code>&lt;div id="talus-booking"&gt;&lt;/div&gt;
+&lt;script src="https://talus.app/embed.js" data-tenant="adventourage" defer&gt;&lt;/script&gt;</code>
+    <div class="note"><b>Two lines.</b> No plugin, no developer, no change to the rest of the site.
+      Onboarding the next operator is a database row, not a deploy.</div>
+  </section>
+
+  <section>
+    <h2>TOP LOCAL GUIDED EXPERIENCES</h2>
+    <div class="cols">
+      <div><h3>ATV / UTV Tours</h3><p>Four-seat 4x4 across two million acres of trail.</p></div>
+      <div><h3>Snowmobile</h3><p>On and off trail, from groomed runs to deep powder.</p></div>
+      <div><h3>Jet Ski</h3><p>Deer Creek and Jordanelle, trailer included.</p></div>
+      <div><h3>E-Mountain Bike</h3><p>State of the art, guided or self-guided.</p></div>
+    </div>
+    <p style="margin-top:20px;color:#8A8F98;font-size:15px">Placeholder content standing in for the operator's existing page.</p>
+  </section>
+</main>
+
+<footer><div>
+  <p style="font-family:'Bebas Neue',sans-serif;font-size:26px;color:#fff;margin:0 0 6px">ADVENTOURAGE</p>
+  <p style="margin:0">700 N Homestead Dr, Midway, UT 84049</p>
+  <p style="margin:10px 0 0;opacity:.6;font-size:13px">Demo mockup for integration review. Not the live Adventourage website.</p>
+</div></footer>
+
+</body>
+</html>
