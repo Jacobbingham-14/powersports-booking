@@ -26,3 +26,17 @@
 -- The applied SQL lives in Supabase migration history under
 -- "multi_tenant"; this file is the reviewable copy.
 -- ============================================================
+
+-- ------------------------------------------------------------
+-- NOTE ON THIS FILE
+-- The authoritative SQL for this migration is recorded in Supabase
+-- under version 20260811202834 ("multi_tenant"), 10,627 chars.
+-- Pull it into this file with:
+--
+--   supabase link --project-ref tnfkziynccuwbfktucgo
+--   supabase db pull
+--
+-- That will also reconcile 0001/0002 and give you a schema dump that
+-- provably matches the live database, rather than a retyped copy that
+-- may drift. Do this before writing 0004 (RLS policies).
+-- ------------------------------------------------------------
