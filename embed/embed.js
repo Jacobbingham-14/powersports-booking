@@ -91,7 +91,7 @@
 
     var fallback = { primary: '#3F5F58', accent: '#FFB033', ink: '#33373D',
                      paper: '#FBF8EF', surface: '#fff', line: '#E3DFD2', radius: '8px' };
-    var state = { ctx: null, start: null, end: null, riders: 2, picked: null };
+    var state = { ctx: null, start: null, end: null, riders: 2 };
 
     function render(inner) {
       var b = state.ctx ? state.ctx.tenant.brand : fallback;
@@ -102,6 +102,7 @@
 
     loadScript(BASE + 'core/talus-config.js')
       .then(function () { return loadScript(BASE + 'core/talus-core.js'); })
+      .then(function () { return loadScript(BASE + 'core/talus-checkout.js'); })
       .then(function () {
         T = window.TalusCore;
         T.init(window.TALUS_CONFIG);
@@ -171,9 +172,7 @@
         '</div>';
 
       var body;
-      if (state.picked) {
-        body = summary();
-      } else if (!open.length) {
+      if (!open.length) {
         body = '<div class="msg">Nothing open ' + esc(T.fmtRange(state.start, state.end)) +
                '. Try shifting a day.</div>' +
                (busy.length ? '<div class="grid" style="padding-top:0">' + busy.map(card).join('') + '</div>' : '');
@@ -199,22 +198,6 @@
         '</div></div>';
     }
 
-    function summary() {
-      var m = state.ctx.machines.filter(function (x) { return x.id === state.picked; })[0];
-      var q = priceFor(m);
-      return '<div class="sum">' +
-        '<div class="row"><span><b>' + esc(m.display_name) + '</b> &middot; ' + esc(T.fmtRange(state.start, state.end)) + '</span>' +
-          '<span>' + q.days + ' day' + (q.days === 1 ? '' : 's') + '</span></div>' +
-        '<div class="row"><span>' + T.money0(m.day_rate_cents) + ' × ' + q.days + '</span><span>' + T.money(q.base) + '</span></div>' +
-        (q.discount ? '<div class="row"><span>Multi-day discount</span><span>−' + T.money(q.discount) + '</span></div>' : '') +
-        '<div class="row"><span>Tax (' + (q.taxBps / 100).toFixed(2) + '%)</span><span>' + T.money(q.tax) + '</span></div>' +
-        '<div class="row tot"><span>Total</span><span>' + T.money(q.total) + '</span></div>' +
-        '<p class="note">' + T.money0(q.deposit) + ' refundable hold at pickup. The waiver is signed before any payment is taken.</p>' +
-        '<div style="display:flex;gap:8px;margin-top:12px">' +
-          '<button class="btn btn--ghost" id="back">Back</button>' +
-          '<button class="btn" id="cont" style="flex:1">Continue to waiver &amp; payment</button>' +
-        '</div></div>';
-    }
 
     function wire() {
       var q = function (sel) { return root.querySelector(sel); };
@@ -222,21 +205,25 @@
         state.start = q('#s').value;
         state.end = q('#e').value < state.start ? state.start : q('#e').value;
         state.riders = +q('#r').value;
-        state.picked = null;
         refresh();
       });
       Array.prototype.forEach.call(root.querySelectorAll('[data-pick]'), function (btn) {
-        btn.addEventListener('click', function () { state.picked = btn.getAttribute('data-pick'); draw(); });
-      });
-      if (q('#back')) q('#back').addEventListener('click', function () { state.picked = null; draw(); });
-      if (q('#cont')) q('#cont').addEventListener('click', function () {
-        // Placeholder until the shared checkout is mounted here (step 3).
-        render('<div class="msg">Checkout — rider details, SMS verification, waiver signature and payment —' +
-               ' is the next piece to wire in. It exists on the full booking site today.' +
-               '<br><br><button class="btn" id="back2">Back</button></div>');
-        if (root.querySelector('#back2')) {
-          root.querySelector('#back2').addEventListener('click', function () { draw(); });
-        }
+        btn.addEventListener('click', function () {
+          var m = state.ctx.machines.filter(function (x) { return x.id === btn.getAttribute('data-pick'); })[0];
+          if (!m) return;
+          window.TalusCheckout.open({
+            // document.body, not the mount: the mount has a shadow root, so
+            // light-DOM children of it never render without a <slot>. A
+            // full-screen overlay also needs to escape any stacking or
+            // overflow context the operator's layout puts us in.
+            root: document.body,
+            baseUrl: BASE,
+            ctx: state.ctx,
+            machine: m,
+            start: state.start, end: state.end, riders: state.riders,
+            onBooked: function () { refresh(); }   // that machine is now busy
+          });
+        });
       });
     }
   }
