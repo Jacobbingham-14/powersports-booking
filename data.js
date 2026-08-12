@@ -231,36 +231,6 @@ const CANCEL_POLICY = [
   ['Reschedule',             'Free any time up to 24 hours before pickup, subject to availability.']
 ];
 
-/* ============================================================
-   LOCAL BOOKING HISTORY — still browser-only. Writing bookings to
-   the database is the next step; until then these use machine
-   CODES so they resolve against the live fleet.
-   SEED BOOKINGS — GET /api/bookings?phone=
-   ============================================================ */
-const SEED_BOOKINGS = [
-  {
-    code: 'ADV-4417',
-    machineId: 'VEH-01',
-    start: isoOffset(9), end: isoOffset(11),
-    riders: 4, addons: ['helmets', 'delivery'], insurance: true,
-    total: 1893.42, status: 'confirmed', paid: true
-  },
-  {
-    code: 'ADV-3120',
-    machineId: 'VEH-09',
-    start: isoOffset(-34), end: isoOffset(-33),
-    riders: 2, addons: ['fuel'], insurance: false,
-    total: 412.06, status: 'completed', paid: true
-  },
-  {
-    code: 'ADV-2884',
-    machineId: 'VEH-07',
-    start: isoOffset(-121), end: isoOffset(-119),
-    riders: 2, addons: ['helmets'], insurance: true,
-    total: 1204.88, status: 'completed', paid: true
-  }
-];
-
 /* ── date helpers ──────────────────────────────────────────── */
 function isoOffset(days) {
   const d = new Date();

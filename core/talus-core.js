@@ -170,6 +170,104 @@
     return days.length > 0 && days.every(function (d) { return a[d] === true; });
   }
 
+  /* ============================================================
+     AUTH — email identity.
+
+     Customers do not verify anything to book; payment plus a signed
+     waiver is the proof. This exists so they can come back later, on
+     another device, and see the reservation localStorage could never
+     have carried.
+
+     Deliberately no SMS: US carriers require A2P 10DLC registration
+     even for login codes, which is weeks out. Supabase Auth supports a
+     phone provider too, so this is an addition, not a replacement.
+     ============================================================ */
+  var SESSION_KEY = 'talus.session';
+
+  function session() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); }
+    catch (e) { return null; }
+  }
+  function setSession(s) {
+    try {
+      if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  }
+  function signedInEmail() {
+    var s = session();
+    return s && s.user && s.user.email ? s.user.email : null;
+  }
+
+  function sendEmailCode(email) {
+    return fetch(cfg.url + '/auth/v1/otp', {
+      method: 'POST',
+      headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, create_user: true })
+    }).then(function (r) {
+      if (!r.ok) return r.json().then(function (b) {
+        throw new Error(b.msg || b.error_description || 'Could not send the code');
+      });
+      return true;
+    });
+  }
+
+  function verifyEmailCode(email, token) {
+    return fetch(cfg.url + '/auth/v1/verify', {
+      method: 'POST',
+      headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, token: token, type: 'email' })
+    }).then(function (r) {
+      return r.json().then(function (b) {
+        if (!r.ok || !b.access_token) throw new Error(b.msg || 'That code did not work');
+        setSession(b);
+        return b;
+      });
+    });
+  }
+
+  function signOut() { setSession(null); }
+
+  /** Same as get(), but as the signed-in customer so RLS can see them. */
+  function authedGet(path, params) {
+    var s = session();
+    if (!s) return Promise.reject(new Error('not signed in'));
+    return fetch(cfg.url + '/rest/v1/' + path + (params ? '?' + params : ''), {
+      headers: { apikey: cfg.key, Authorization: 'Bearer ' + s.access_token }
+    }).then(function (r) {
+      if (r.status === 401) { signOut(); throw new Error('session expired'); }
+      if (!r.ok) throw new Error('GET ' + path + ' -> ' + r.status);
+      return r.json();
+    });
+  }
+
+  function authedPatch(path, params, body) {
+    var s = session();
+    if (!s) return Promise.reject(new Error('not signed in'));
+    return fetch(cfg.url + '/rest/v1/' + path + (params ? '?' + params : ''), {
+      method: 'PATCH',
+      headers: {
+        apikey: cfg.key, Authorization: 'Bearer ' + s.access_token,
+        'Content-Type': 'application/json', Prefer: 'return=representation'
+      },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (!r.ok) throw new Error('PATCH ' + path + ' -> ' + r.status);
+      return r.json();
+    });
+  }
+
+  function myBookings() {
+    return authedGet('bookings',
+      'select=id,code,starts_on,ends_on,rider_count,status,payment_status,' +
+      'total_cents,deposit_hold_cents,machines(code,display_name,brand,category)' +
+      '&order=starts_on.desc');
+  }
+
+  function cancelBooking(id) {
+    return authedPatch('bookings', 'id=eq.' + id, { status: 'cancelled' });
+  }
+
   /* Loads everything a booking surface needs in one call. */
   function loadTenantContext(slug, from, to) {
     var ctx = {};
@@ -193,6 +291,10 @@
     getAvailability: getAvailability,
     loadTenantContext: loadTenantContext,
     isRangeOpen: isRangeOpen,
+    // auth
+    session: session, signedInEmail: signedInEmail, signOut: signOut,
+    sendEmailCode: sendEmailCode, verifyEmailCode: verifyEmailCode,
+    myBookings: myBookings, cancelBooking: cancelBooking,
     // pricing
     quote: quote,
     ADDONS: ADDONS,

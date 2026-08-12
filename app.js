@@ -13,8 +13,7 @@ const DEFAULT_STORE = {
   session: { phone: '', verified: false, name: '', email: '' },
   search:  { start: '', end: '', riders: 2, cat: 'all', mode: 'date' },
   draft:   null,
-  bookings: null,
-  lastCode: null
+  lastBooking: null   // only for the confirmation screen; history comes from the DB
 };
 
 let store = load();
@@ -22,13 +21,9 @@ let store = load();
 function load() {
   try {
     const raw = localStorage.getItem('adv.booking.v1');
-    const s = raw ? Object.assign({}, DEFAULT_STORE, JSON.parse(raw)) : Object.assign({}, DEFAULT_STORE);
-    if (!s.bookings) s.bookings = SEED_BOOKINGS.slice();
-    return s;
+    return raw ? Object.assign({}, DEFAULT_STORE, JSON.parse(raw)) : Object.assign({}, DEFAULT_STORE);
   } catch (e) {
-    const s = Object.assign({}, DEFAULT_STORE);
-    s.bookings = SEED_BOOKINGS.slice();
-    return s;
+    return Object.assign({}, DEFAULT_STORE);
   }
 }
 function save() {
@@ -743,12 +738,12 @@ function stepTrip(draft, q) {
 
 /* — Step 2 · Rider (phone is the account, PRD §4) ————————— */
 function stepRider(draft, q) {
-  const verified = store.session.verified && store.session.phone === draft.phone;
   $('#stepBody').innerHTML = `
     <div class="panel">
       <span class="eyebrow">Step 2 of 4</span>
       <h1 class="d2 mt-s">WHO'S RIDING?</h1>
-      <p class="lede mt-s">Your phone number is your account — no password to make or forget. We text your confirmation and you can manage the booking by replying to it.</p>
+      <p class="lede mt-s">No account, no password. We email your confirmation, and you can pull the
+      reservation up any time with just your email address.</p>
       <hr class="hr">
       <form id="riderForm" novalidate>
         <div class="field">
@@ -769,31 +764,19 @@ function stepRider(draft, q) {
           <p class="field__err sr" id="e-email">Enter a valid email</p>
         </div>
 
-        <div id="otpZone">
-          ${verified ? `<p class="chip">✓ ${esc(fmtPhone(draft.phone))} verified</p>` : ''}
-        </div>
 
         <div class="actionbar">
           <div class="actionbar__in">
             <a class="btn btn--ghost" href="#/book/1">← Back</a>
             <div class="actionbar__price" style="margin-left:auto"><b>${money(q.total)}</b><span>Due today</span></div>
-            <button class="btn btn--amber btn--lg" type="submit" id="riderNext">${verified ? 'Continue to waiver' : 'Text me a code'}</button>
+            <button class="btn btn--amber btn--lg" type="submit" id="riderNext">Continue to waiver</button>
           </div>
         </div>
       </form>
     </div>`;
 
   const phoneEl = $('#r-phone');
-  phoneEl.addEventListener('input', () => {
-    phoneEl.value = fmtPhone(phoneEl.value);
-    // editing the number invalidates a code already sent
-    if ($('#otp')) {
-      $('#otpZone').innerHTML = '';
-      const b = $('#riderNext');
-      b.disabled = false;
-      b.textContent = 'Text me a code';
-    }
-  });
+  phoneEl.addEventListener('input', () => { phoneEl.value = fmtPhone(phoneEl.value); });
 
   $('#riderForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -811,35 +794,33 @@ function stepRider(draft, q) {
     flag('email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email));
     if (!ok) return toast('Check the highlighted fields');
 
+    // No verification step by design: the card and the signed waiver are
+    // stronger proof than a code round-trip, and an inbox detour mid-checkout
+    // costs more bookings than it prevents.
     Object.assign(draft, { name, phone, email });
+    Object.assign(store.session, { name, email, phone });
     save();
-
-    if (store.session.verified && store.session.phone === phone) {
-      Object.assign(store.session, { name, email }); save();
-      return go('/book/3');
-    }
-    renderOtp(phone, () => {
-      Object.assign(store.session, { phone, verified: true, name, email });
-      save(); go('/book/3');
-    });
+    go('/book/3');
   });
 }
 
-/* Reusable 6-digit OTP block. POST /api/auth/start → /api/auth/verify */
-function renderOtp(phone, onDone) {
+/* Reusable 6-digit code block. Now backed by Supabase Auth email OTP —
+   same component, different channel. */
+function renderOtp(dest, onDone) {
   const zone = $('#otpZone');
   const submitBtn = $('#riderNext');
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Waiting for your code…'; }
   zone.innerHTML = `
     <div class="card card--pad mt-m" style="background:var(--sage-tint);border-color:var(--sage)">
       <span class="eyebrow">Verify your number</span>
-      <h3 class="d3 mt-s">CODE SENT TO ${esc(fmtPhone(phone))}</h3>
-      <p class="small">Enter the 6 digits we just texted you.</p>
+      <h3 class="d3 mt-s">CODE SENT TO ${esc(dest)}</h3>
+      <p class="small">Enter the 6 digits we just emailed you. Check spam if it's slow.</p>
       <div class="otp mt-m" id="otp">
         ${Array.from({ length: 6 }).map((_, i) =>
           `<input type="text" inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}">`).join('')}
       </div>
-      <p class="field__hint mt-s">Prototype build — any 6 digits will verify. <button type="button" class="btn btn--quiet btn--sm" id="resend">Resend code</button></p>
+      <p class="field__hint mt-s">Didn't arrive? <button type="button" class="btn btn--quiet btn--sm" id="resend">Send another</button></p>
+      <p class="field__err sr" id="otpErr">That code didn't work</p>
     </div>`;
   const inputs = $$('#otp input');
   inputs[0].focus();
@@ -847,7 +828,7 @@ function renderOtp(phone, onDone) {
     inp.addEventListener('input', () => {
       inp.value = inp.value.replace(/\D/g, '');
       if (inp.value && i < 5) inputs[i + 1].focus();
-      if (inputs.every(x => x.value)) setTimeout(() => { toast('Number verified'); onDone(); }, 260);
+      if (inputs.every(x => x.value)) submitCode();
     });
     inp.addEventListener('keydown', e => {
       if (e.key === 'Backspace' && !inp.value && i > 0) inputs[i - 1].focus();
@@ -857,10 +838,27 @@ function renderOtp(phone, onDone) {
       if (!d) return;
       e.preventDefault();
       d.split('').forEach((ch, j) => { if (inputs[j]) inputs[j].value = ch; });
-      if (d.length === 6) setTimeout(() => { toast('Number verified'); onDone(); }, 260);
+      if (d.length === 6) submitCode();
     });
   });
-  $('#resend').addEventListener('click', () => toast('New code sent'));
+  function submitCode() {
+    const token = inputs.map(i => i.value).join('');
+    if (token.length !== 6) return;
+    inputs.forEach(i => (i.disabled = true));
+    TalusCore.verifyEmailCode(dest, token)
+      .then(() => { toast('Signed in'); onDone(); })
+      .catch(err => {
+        inputs.forEach(i => { i.disabled = false; i.value = ''; });
+        inputs[0].focus();
+        $('#otpErr').classList.remove('sr');
+        $('#otpErr').textContent = err.message || 'That code didn\'t work';
+      });
+  }
+  $('#resend').addEventListener('click', () => {
+    TalusCore.sendEmailCode(dest)
+      .then(() => toast('New code sent'))
+      .catch(e => toast(e.message));
+  });
   zone.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
@@ -1093,17 +1091,14 @@ function stepPay(draft, q) {
       .then(({ ok, body }) => {
         if (!ok) throw body;
 
-        store.bookings.unshift({
+        store.lastBooking = {
           code: body.code,
           machineId: draft.machineId,
           start: draft.start, end: draft.end,
-          riders: draft.riders, addons: draft.addons.slice(),
-          insurance: draft.insurance,
+          riders: draft.riders,
           total: body.totals.total_cents / 100,
-          status: 'confirmed', paid: true,
           name: draft.name, phone: draft.phone, email: draft.email
-        });
-        store.lastCode = body.code;
+        };
         store.draft = null;
         Object.assign(store.session, { phone: draft.phone, name: draft.name, email: draft.email, verified: true });
         save();
@@ -1135,7 +1130,7 @@ function stepPay(draft, q) {
    CONFIRMATION
    ============================================================ */
 function viewDone() {
-  const b = store.bookings.find(x => x.code === store.lastCode);
+  const b = store.lastBooking;
   if (!b) return go('/');
   const m = machine(b.machineId);
 
@@ -1151,8 +1146,10 @@ function viewDone() {
     </div>
 
     <div class="sms mt-l">
-      <b>📲 Text sent to ${esc(fmtPhone(b.phone || store.session.phone))}</b>
-      <p class="mt-s">"Adventourage: You're confirmed for ${esc(m.name)} on ${esc(fmtDate(b.start))}. Pickup 8:00a at Homestead. Reply <b>C</b> to cancel, <b>R</b> to reschedule, <b>X</b> to add a day. Waiver copy: adv.co/w/${esc(b.code.toLowerCase())}"</p>
+      <b>✉️ Confirmation sent to ${esc(b.email || store.session.email || '')}</b>
+      <p class="mt-s">Your confirmation, a copy of the signed waiver, and pickup directions are on their way.
+      To change or cancel this reservation later, use <a href="#/signin" style="text-decoration:underline">Find your reservation</a> —
+      just your email, no password.</p>
     </div>
 
     <div class="panel mt-l">
@@ -1176,38 +1173,47 @@ function viewDone() {
    SIGN IN — phone + OTP, no passwords (PRD §4)
    ============================================================ */
 function viewSignin() {
+  const known = TalusCore.signedInEmail() || store.session.email || '';
   app.innerHTML = `
   <div class="wrap page" style="max-width:520px">
     <div class="panel">
       <span class="eyebrow">My bookings</span>
-      <h1 class="d2 mt-s">SIGN IN BY TEXT</h1>
-      <p class="lede mt-s">No password. Enter the mobile number you booked with and we'll text you a code.</p>
+      <h1 class="d2 mt-s">FIND YOUR RESERVATION</h1>
+      <p class="lede mt-s">No password. Enter the email you booked with and we'll send a
+      6-digit code. Works on any device — your reservation isn't tied to this browser.</p>
       <form id="siForm" class="mt-m" novalidate>
         <div class="field">
-          <label for="si-phone">Mobile number</label>
-          <input class="input" id="si-phone" type="tel" inputmode="numeric" autocomplete="tel"
-                 placeholder="(435) 555-0142" value="${esc(fmtPhone(store.session.phone))}">
-          <p class="field__err sr" id="e-si">Enter a 10-digit number</p>
+          <label for="si-email">Email address</label>
+          <input class="input" id="si-email" type="email" autocomplete="email"
+                 placeholder="you@email.com" value="${esc(known)}">
+          <p class="field__err sr" id="e-si">Enter a valid email address</p>
         </div>
         <div id="otpZone"></div>
-        <button class="btn btn--amber btn--block btn--lg" type="submit" id="riderNext">Text me a code</button>
+        <button class="btn btn--amber btn--block btn--lg" type="submit" id="riderNext">Email me a code</button>
       </form>
     </div>
   </div>`;
 
-  const el = $('#si-phone');
-  el.addEventListener('input', () => { el.value = fmtPhone(el.value); });
+  const el = $('#si-email');
   $('#siForm').addEventListener('submit', e => {
     e.preventDefault();
-    const phone = el.value.replace(/\D/g, '');
-    const bad = phone.length !== 10;
+    const email = el.value.trim();
+    const bad = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
     $('#e-si').classList.toggle('sr', !bad);
     el.classList.toggle('input--err', bad);
     if (bad) return;
-    renderOtp(phone, () => {
-      Object.assign(store.session, { phone, verified: true });
-      save(); go('/bookings');
-    });
+
+    const btn = $('#riderNext');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    TalusCore.sendEmailCode(email)
+      .then(() => {
+        store.session.email = email; save();
+        renderOtp(email, () => go('/bookings'));
+      })
+      .catch(err => {
+        btn.disabled = false; btn.textContent = 'Email me a code';
+        toast(err.message || 'Could not send the code');
+      });
   });
 }
 
@@ -1215,100 +1221,95 @@ function viewSignin() {
    MY BOOKINGS — cancel / reschedule / extend (PRD §4)
    ============================================================ */
 function viewBookings() {
-  if (!store.session.verified) return viewSignin();
-
-  const today = toISO(new Date());
-  const upcoming = store.bookings.filter(b => b.end >= today && b.status !== 'cancelled');
-  const past = store.bookings.filter(b => b.end < today || b.status === 'cancelled');
+  if (!TalusCore.signedInEmail()) return viewSignin();
 
   app.innerHTML = `
   <div class="wrap page">
     <div class="page__hd spread" style="flex-wrap:wrap">
       <div>
-        <span class="eyebrow">${esc(fmtPhone(store.session.phone))}</span>
+        <span class="eyebrow">${esc(TalusCore.signedInEmail())}</span>
         <h1 class="d2 mt-s">MY BOOKINGS</h1>
       </div>
       <button class="btn btn--quiet btn--sm" id="signout">Sign out</button>
     </div>
-
-    <h2 class="d3 mt-l">UPCOMING</h2>
-    <div class="stack mt-m">
-      ${upcoming.length ? upcoming.map(b => bookingCard(b, true)).join('') : `
-        <div class="card card--pad empty">
-          <div class="empty__icon">🛻</div>
-          <p class="lede">Nothing on the calendar yet.</p>
-          <a class="btn btn--amber mt-m" href="#/browse">Book a machine</a>
-        </div>`}
-    </div>
-
-    ${past.length ? `
-      <h2 class="d3 mt-l">PAST & CANCELLED</h2>
-      <div class="stack mt-m">${past.map(b => bookingCard(b, false)).join('')}</div>` : ''}
-
-    <div class="panel mt-l">
-      <span class="eyebrow">Or just text us</span>
-      <h3 class="d3 mt-s">EVERYTHING HERE WORKS BY SMS TOO</h3>
-      <p class="lede mt-s">Reply to any confirmation with <b>C</b> to cancel, <b>R</b> to reschedule, or <b>X</b> to add a day. Same rules, same confirmation.</p>
-    </div>
+    <div id="bkList"><p class="lede">Loading your reservations…</p></div>
   </div>`;
 
   $('#signout').addEventListener('click', () => {
-    store.session = { phone: '', verified: false, name: '', email: '' };
-    save(); toast('Signed out'); go('/');
+    TalusCore.signOut();
+    toast('Signed out'); go('/');
   });
 
-  $$('[data-act]').forEach(btn => btn.addEventListener('click', () => {
-    const b = store.bookings.find(x => x.code === btn.dataset.code);
-    if (!b) return;
-    const act = btn.dataset.act;
-    if (act === 'cancel') {
-      if (!confirm('Cancel ' + b.code + '? Free cancellation applies more than 48 hours out.')) return;
-      b.status = 'cancelled';
-      refreshAvailability().then(() => {});
-      save(); toast('Cancelled — refund text sent'); viewBookings();
-    }
-    if (act === 'extend') {
-      const next = isoOffset(0);
-      const newEnd = toISO(new Date(fromISO(b.end).getTime() + 86400000));
-      if (dayStatus(b.machineId, newEnd) !== 'open') return toast('Next day is already booked on that machine');
-      b.end = newEnd;
-      refreshAvailability().then(() => {});
-      // re-price the whole booking so multi-day discounts and per-day
-      // add-ons stay consistent with what checkout would have quoted
-      b.total = quote(b).total;
-      save(); toast('Added a day — new total texted to you'); viewBookings();
-    }
-    if (act === 'reschedule') {
-      toast('Reschedule opens the calendar — pick new dates');
-      go('/m/' + b.machineId);
-    }
-  }));
+  TalusCore.myBookings()
+    .then(rows => {
+      const today = toISO(new Date());
+      const norm = rows.map(r => ({
+        id: r.id, code: r.code,
+        machineName: r.machines ? r.machines.display_name : 'Machine',
+        machineCode: r.machines ? r.machines.code : null,
+        art: r.machines ? ({ utv:'utv', atv:'atv', snowmobile:'snow', jetski:'ski' }[r.machines.category] || 'utv') : 'utv',
+        start: r.starts_on, end: r.ends_on, riders: r.rider_count,
+        total: r.total_cents / 100, status: r.status
+      }));
+      const upcoming = norm.filter(b => b.end >= today && b.status !== 'cancelled');
+      const past = norm.filter(b => b.end < today || b.status === 'cancelled');
+
+      $('#bkList').innerHTML = `
+        <h2 class="d3">UPCOMING</h2>
+        <div class="stack mt-m">
+          ${upcoming.length ? upcoming.map(b => bookingCard(b, true)).join('') : `
+            <div class="card card--pad empty">
+              <div class="empty__icon">🛻</div>
+              <p class="lede">Nothing on the calendar yet.</p>
+              <a class="btn btn--amber mt-m" href="#/browse">Book a machine</a>
+            </div>`}
+        </div>
+        ${past.length ? `<h2 class="d3 mt-l">PAST &amp; CANCELLED</h2>
+          <div class="stack mt-m">${past.map(b => bookingCard(b, false)).join('')}</div>` : ''}`;
+
+      $$('[data-act]').forEach(btn => btn.addEventListener('click', () => {
+        const b = norm.find(x => x.id === btn.dataset.id);
+        if (!b) return;
+        if (btn.dataset.act === 'cancel') {
+          if (!confirm('Cancel ' + b.code + '? Free cancellation applies more than 48 hours out.')) return;
+          TalusCore.cancelBooking(b.id)
+            .then(() => refreshAvailability().catch(() => {}))
+            .then(() => { toast('Cancelled — those dates are open again'); viewBookings(); })
+            .catch(err => toast(err.message || 'Could not cancel. Please call us.'));
+        }
+        if (btn.dataset.act === 'reschedule') {
+          toast('Pick new dates on the machine page');
+          if (b.machineCode) go('/m/' + b.machineCode);
+        }
+      }));
+    })
+    .catch(err => {
+      if (String(err.message).indexOf('session') > -1) return viewSignin();
+      console.error('[talus]', err);
+      $('#bkList').innerHTML = '<p class="lede">Could not load your reservations. Please call us.</p>';
+    });
 }
 
 function bookingCard(b, active) {
-  const m = machine(b.machineId);
-  if (!m) return `<div class="card card--pad"><span class="mcard__brand">${esc(b.code)}</span>
-    <p class="small">This machine is no longer in the fleet. Call us about this reservation.</p></div>`;
   const statusChip = b.status === 'cancelled' ? '<span class="chip chip--rust">Cancelled</span>'
     : b.status === 'completed' ? '<span class="chip chip--sand">Completed</span>'
     : '<span class="chip">Confirmed</span>';
   return `
   <div class="card bkg">
-    <div class="bkg__art">${artSVG(m.art, m.id)}</div>
+    <div class="bkg__art">${artSVG(b.art, b.code)}</div>
     <div>
       <div class="spread" style="align-items:flex-start">
         <div>
           <span class="mcard__brand">${esc(b.code)}</span>
-          <h3 style="font-family:var(--font-display);font-size:24px;line-height:1.05">${esc(m.name)}</h3>
+          <h3 style="font-family:var(--font-display);font-size:24px;line-height:1.05">${esc(b.machineName)}</h3>
           <p class="small">${esc(fmtRange(b.start, b.end))} · ${b.riders} rider${b.riders === 1 ? '' : 's'} · ${money(b.total)}</p>
         </div>
         ${statusChip}
       </div>
       ${active ? `
         <div class="bkg__acts">
-          <button class="btn btn--ghost btn--sm" data-act="reschedule" data-code="${b.code}">Reschedule</button>
-          <button class="btn btn--ghost btn--sm" data-act="extend" data-code="${b.code}">Add a day</button>
-          <button class="btn btn--quiet btn--sm" data-act="cancel" data-code="${b.code}" style="color:var(--rust)">Cancel</button>
+          <button class="btn btn--ghost btn--sm" data-act="reschedule" data-id="${b.id}">Reschedule</button>
+          <button class="btn btn--quiet btn--sm" data-act="cancel" data-id="${b.id}" style="color:var(--rust)">Cancel</button>
         </div>` : ''}
     </div>
   </div>`;
