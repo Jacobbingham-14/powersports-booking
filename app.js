@@ -759,7 +759,8 @@ function stepRider(draft, q) {
         <div class="field">
           <label for="r-phone">Mobile number</label>
           <input class="input" id="r-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="(435) 555-0142" value="${esc(fmtPhone(draft.phone))}">
-          <p class="field__hint">We text a 6-digit code to verify. Standard rates apply, no marketing texts.</p>
+          <p class="field__hint">Used to reach you about this rental — we'll call or text about pickup,
+          returns, or weather. No marketing, and you can opt out any time by replying STOP.</p>
           <p class="field__err sr" id="e-phone">Enter a 10-digit mobile number</p>
         </div>
         <div class="field">
@@ -1062,26 +1063,71 @@ function stepPay(draft, q) {
     const btn = $('#payBtn');
     btn.disabled = true;
     btn.textContent = 'Reserving your machine…';
-    setTimeout(() => {
-      const code = 'ADV-' + (1000 + Math.floor(Math.random() * 8999));
-      const booking = {
-        code,
-        machineId: draft.machineId,
-        start: draft.start, end: draft.end,
-        riders: draft.riders, addons: draft.addons.slice(),
+
+    // The server re-prices from the database and refuses if our number
+    // disagrees, so a total edited in devtools cannot become a booking.
+    fetch(window.TALUS_CONFIG.url + '/functions/v1/create-booking', {
+      method: 'POST',
+      headers: {
+        apikey: window.TALUS_CONFIG.key,
+        Authorization: 'Bearer ' + window.TALUS_CONFIG.key,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        tenant_slug: TENANT_SLUG,
+        machine_code: draft.machineId,
+        start: draft.start,
+        end: draft.end,
+        riders: draft.riders,
+        addons: draft.addons,
         insurance: draft.insurance,
-        total: q.total, status: 'confirmed', paid: true,
-        name: draft.name, phone: draft.phone, email: draft.email
-      };
-      // availability now lives in the database; re-read it
-      refreshAvailability().then(() => {});
-      store.bookings.unshift(booking);
-      store.lastCode = code;
-      store.draft = null;
-      Object.assign(store.session, { phone: draft.phone, name: draft.name, email: draft.email, verified: true });
-      save();
-      go('/done');
-    }, 1100);
+        name: draft.name,
+        phone: draft.phone,
+        email: draft.email,
+        signature: draft.signature,
+        waiver_version: 'v1-2026-08',
+        client_total_cents: Math.round(q.total * 100)
+      })
+    })
+      .then(r => r.json().then(body => ({ ok: r.ok, body })))
+      .then(({ ok, body }) => {
+        if (!ok) throw body;
+
+        store.bookings.unshift({
+          code: body.code,
+          machineId: draft.machineId,
+          start: draft.start, end: draft.end,
+          riders: draft.riders, addons: draft.addons.slice(),
+          insurance: draft.insurance,
+          total: body.totals.total_cents / 100,
+          status: 'confirmed', paid: true,
+          name: draft.name, phone: draft.phone, email: draft.email
+        });
+        store.lastCode = body.code;
+        store.draft = null;
+        Object.assign(store.session, { phone: draft.phone, name: draft.name, email: draft.email, verified: true });
+        save();
+        return refreshAvailability().catch(() => {}).then(() => go('/done'));
+      })
+      .catch(err => {
+        btn.disabled = false;
+        btn.textContent = 'Confirm & pay ' + money(q.total);
+
+        // Postgres refused an overlap — someone took these dates while
+        // this customer was filling in the form.
+        if (err && err.error === 'dates_taken') {
+          toast('Those dates were just taken — pick again');
+          refreshAvailability().then(() => go('/m/' + draft.machineId));
+          return;
+        }
+        if (err && err.error === 'price_mismatch') {
+          toast('Price changed — reloading the current rate');
+          refreshAvailability().then(() => viewBook({ rest: ['1'], query: {} }));
+          return;
+        }
+        console.error('[talus] booking failed', err);
+        toast((err && err.message) || 'Could not complete the booking. Please call us.');
+      });
   });
 }
 
