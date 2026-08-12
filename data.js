@@ -5,145 +5,92 @@
    become so the swap to live data is a one-file change.
    ============================================================ */
 
-/* GET /api/machines  — owner/fleet app is the writer, we read.
-   Shape mirrors PRD §2.2: id, type, name, photo ref, status. */
-const MACHINES = [
-  {
-    id: 'utv-maverick-x3',
-    brand: 'Can-Am',
-    name: 'Maverick X3 MAX',
-    cat: 'utv',
-    catLabel: 'UTV · Side-by-side',
-    seats: 4,
-    // avoid badges implying a machine is hard to get — they discourage the
-    // click rather than earning it
-    flag: 'Fan favorite',
-    blurb: 'The one everybody asks for. 172 hp turbo, 4 seats, and enough suspension travel to make Mineral Basin feel flat.',
-    specs: { Engine: '900cc Turbo RR', Power: '172 hp', Seats: '4 riders', Drive: 'Selectable 4x4', Trailer: 'Included', Age: '25+ to drive' },
-    dayRate: 549, halfRate: 379, deposit: 1500, insurance: 79,
-    art: 'utv',
-    // status pushed by fleet app: available | rented | maintenance | offline
+/* ============================================================
+   LIVE DATA — machines and availability now come from Supabase
+   via TalusCore. MACHINES is filled before the app renders; the
+   shape is kept identical to the old mock so the views did not
+   need rewriting.
+
+   Still local (not yet in the database): WEATHER, WAIVER,
+   CANCEL_POLICY and the generated artwork.
+   ============================================================ */
+const TENANT_SLUG = 'adventourage';
+
+let MACHINES = [];        // filled by loadLive()
+let TENANT = null;
+let PRICING_RULES = [];
+let AVAILABILITY = {};    // uuid -> { 'YYYY-MM-DD': { available, reason } }
+
+const CAT_LABEL = {
+  utv: 'UTV · Side-by-side', atv: 'ATV', snowmobile: 'Snowmobile', jetski: 'Jet Ski'
+};
+const CAT_ART = { utv: 'utv', atv: 'atv', snowmobile: 'snow', jetski: 'ski' };
+
+/** DB row -> the shape the views already expect. Dollars here, because
+    the views format dollars; cents remain canonical in TalusCore. */
+function mapMachine(row) {
+  return {
+    id: row.code,                 // readable in URLs: #/m/VEH-01
+    uuid: row.id,                 // key for availability lookups
+    brand: row.brand,
+    name: row.display_name,
+    cat: row.category,
+    catLabel: CAT_LABEL[row.category] || row.category,
+    seats: row.seats,
+    flag: row.flag,
+    blurb: row.blurb || '',
+    specs: row.specs || {},
+    dayRate: row.day_rate_cents / 100,
+    halfRate: (row.half_rate_cents || 0) / 100,
+    deposit: row.deposit_cents / 100,
+    insurance: (row.insurance_cents_per_day || 0) / 100,
+    art: CAT_ART[row.category] || 'utv',
     status: 'available'
-  },
-  {
-    id: 'utv-rzr-pro',
-    brand: 'Polaris',
-    name: 'RZR Pro XP',
-    cat: 'utv',
-    catLabel: 'UTV · Side-by-side',
-    seats: 2,
-    flag: null,
-    blurb: 'Two-seat trail weapon. Lighter and quicker through the tight stuff above Midway.',
-    specs: { Engine: '925cc Turbo', Power: '181 hp', Seats: '2 riders', Drive: 'On-demand AWD', Trailer: 'Included', Age: '25+ to drive' },
-    dayRate: 469, halfRate: 319, deposit: 1500, insurance: 79,
-    art: 'utv',
-    status: 'available'
-  },
-  {
-    id: 'utv-defender-max',
-    brand: 'Can-Am',
-    name: 'Defender MAX',
-    cat: 'utv',
-    catLabel: 'UTV · 6 seat',
-    seats: 6,
-    flag: 'Big groups',
-    blurb: 'Six belts, a bed, and a cooler rack. The family rig — slower on purpose, comfortable all day.',
-    specs: { Engine: '976cc HD10', Power: '82 hp', Seats: '6 riders', Drive: 'Selectable 4x4', Trailer: 'Included', Age: '25+ to drive' },
-    dayRate: 599, halfRate: 415, deposit: 1500, insurance: 89,
-    art: 'utv',
-    status: 'available'
-  },
-  {
-    id: 'atv-outlander-850',
-    brand: 'Can-Am',
-    name: 'Outlander 850',
-    cat: 'atv',
-    catLabel: 'ATV · Single rider',
-    seats: 1,
-    flag: null,
-    blurb: 'Classic quad. Best pick if your group wants to spread out instead of share a cab.',
-    specs: { Engine: '854cc V-Twin', Power: '78 hp', Seats: '1 rider', Drive: 'Visco-4Lok 4x4', Trailer: 'Included', Age: '18+ to ride' },
-    dayRate: 289, halfRate: 199, deposit: 1000, insurance: 49,
-    art: 'atv',
-    status: 'available'
-  },
-  {
-    id: 'atv-outlander-max',
-    brand: 'Can-Am',
-    name: 'Outlander MAX 2-Up',
-    cat: 'atv',
-    catLabel: 'ATV · Two-up',
-    seats: 2,
-    flag: null,
-    blurb: 'Same quad with a passenger seat and grab rails. Good for a kid old enough to hold on.',
-    specs: { Engine: '650cc V-Twin', Power: '62 hp', Seats: '2 riders', Drive: 'Selectable 4x4', Trailer: 'Included', Age: '18+ to ride' },
-    dayRate: 319, halfRate: 219, deposit: 1000, insurance: 49,
-    art: 'atv',
-    // maintenance hold pushed in by the fleet app — respected, never sold
-    status: 'maintenance',
-    maintenanceUntil: isoOffset(6)   // clutch replacement, back in the yard after that
-  },
-  {
-    id: 'snow-summit-850',
-    brand: 'Ski-Doo',
-    name: 'Summit X 850',
-    cat: 'snowmobile',
-    catLabel: 'Snowmobile · Deep snow',
-    seats: 1,
-    flag: 'Winter',
-    blurb: '165" track built for the powder off Guardsman Pass. Experienced riders only.',
-    specs: { Engine: '850 E-TEC', Track: '165" x 3"', Seats: '1 rider', Start: 'Electric', Trailer: 'Included', Age: '21+ to ride' },
-    dayRate: 389, halfRate: 269, deposit: 1500, insurance: 69,
-    art: 'snow',
-    season: 'winter',
-    status: 'available'
-  },
-  {
-    id: 'snow-renegade',
-    brand: 'Ski-Doo',
-    name: 'Renegade Adrenaline',
-    cat: 'snowmobile',
-    catLabel: 'Snowmobile · Trail',
-    seats: 2,
-    flag: null,
-    blurb: 'Groomed-trail cruiser with heated grips and a two-up seat. Our first-timer sled.',
-    specs: { Engine: '600R E-TEC', Track: '137" x 1.25"', Seats: '2 riders', Start: 'Electric', Trailer: 'Included', Age: '21+ to ride' },
-    dayRate: 329, halfRate: 229, deposit: 1200, insurance: 69,
-    art: 'snow',
-    season: 'winter',
-    status: 'available'
-  },
-  {
-    id: 'ski-gti-130',
-    brand: 'Sea-Doo',
-    name: 'GTI SE 130',
-    cat: 'jetski',
-    catLabel: 'Jet Ski · 3 seat',
-    seats: 3,
-    flag: 'Deer Creek',
-    blurb: 'Three-up runabout with brakes and a beginner key. Launches at Deer Creek or Jordanelle.',
-    specs: { Engine: '1630 ACE 130', Seats: '3 riders', Fuel: '15.9 gal', Extras: 'iBR + brakes', Trailer: 'Included', Age: '18+ to drive' },
-    dayRate: 379, halfRate: 259, deposit: 1000, insurance: 59,
-    art: 'ski',
-    season: 'summer',
-    status: 'available'
-  },
-  {
-    id: 'ski-spark-trixx',
-    brand: 'Sea-Doo',
-    name: 'Spark TRIXX',
-    cat: 'jetski',
-    catLabel: 'Jet Ski · 2 seat',
-    seats: 2,
-    flag: 'Best value',
-    blurb: 'Light, playful, and forgiving. The one teenagers beg for and parents actually approve.',
-    specs: { Engine: '900 ACE 90', Seats: '2 riders', Fuel: '7.9 gal', Extras: 'Step wedges', Trailer: 'Included', Age: '18+ to drive' },
-    dayRate: 279, halfRate: 189, deposit: 750, insurance: 49,
-    art: 'ski',
-    season: 'summer',
-    status: 'available'
-  }
-];
+  };
+}
+
+/* Availability window fetched up front: the machine page renders two
+   months, so a per-view fetch would mean a request per navigation. */
+const AVAIL_DAYS = 120;
+
+function loadLive() {
+  const T = window.TalusCore;
+  T.init(window.TALUS_CONFIG);
+  const from = isoOffset(0), to = isoOffset(AVAIL_DAYS);
+
+  return T.getTenant(TENANT_SLUG)
+    .then(t => {
+      TENANT = t;
+      return Promise.all([
+        T.getMachines(t.id),
+        T.getPricingRules(t.id),
+        fetch(window.TALUS_CONFIG.url + '/rest/v1/rpc/get_availability', {
+          method: 'POST',
+          headers: {
+            apikey: window.TALUS_CONFIG.key,
+            Authorization: 'Bearer ' + window.TALUS_CONFIG.key,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ p_tenant_slug: TENANT_SLUG, p_from: from, p_to: to })
+        }).then(r => r.json())
+      ]);
+    })
+    .then(([machines, rules, avail]) => {
+      MACHINES = machines.map(mapMachine);
+      PRICING_RULES = rules;
+      AVAILABILITY = {};
+      avail.forEach(r => {
+        (AVAILABILITY[r.machine_id] = AVAILABILITY[r.machine_id] || {})[r.day] =
+          { available: r.available, reason: r.reason };
+      });
+      return true;
+    });
+}
+
+/** Kicked off immediately; app.js waits on this before first render. */
+const TALUS_READY = (typeof window !== 'undefined' && window.TalusCore)
+  ? loadLive()
+  : Promise.reject(new Error('TalusCore not loaded'));
 
 const CATEGORIES = [
   { id: 'all',        label: 'All machines' },
@@ -153,15 +100,18 @@ const CATEGORIES = [
   { id: 'jetski',     label: 'Jet Skis' }
 ];
 
-const ADDONS = [
+const ADDONS_UNUSED_LEGACY = [
   { id: 'delivery', label: 'Trailhead delivery',   note: 'We tow it out and meet you. Within 30 mi of Midway.', price: 125, per: 'trip' },
   { id: 'helmets',  label: 'Helmets & goggles',    note: 'Sized on arrival. One set per seat.',                  price: 15,  per: 'rider/day' },
   { id: 'fuel',     label: 'Prepaid fuel',         note: 'Return it however you like, no refueling stop.',       price: 65,  per: 'day' },
   { id: 'guide',    label: 'Lead guide (2 hrs)',   note: 'Rides ahead, picks the route, then hands it to you.',  price: 180, per: 'trip' }
 ];
 
-const TAX_RATE = 0.0745;      // Wasatch County combined
-const MULTIDAY_DISCOUNT = 0.10; // 3+ days
+/* Add-on catalogue and tax now come from TalusCore / the tenant row.
+   Kept as a derived view so the existing markup keeps working. */
+const ADDONS = window.TalusCore.ADDONS.map(a => ({
+  id: a.key, label: a.label, note: a.note, price: a.cents / 100, per: a.per
+}));
 
 /* ============================================================
    AVAILABILITY
@@ -173,50 +123,42 @@ const MULTIDAY_DISCOUNT = 0.10; // 3+ days
 /* FNV-1a plus a finalizing mix. The naive *31 hash puts consecutive
    dates in adjacent buckets, which made a whole month sweep from
    "held" to "open" instead of scattering. */
-function hashCode(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  h ^= h >>> 15; h = Math.imul(h, 2246822507);
-  h ^= h >>> 13; h = Math.imul(h, 3266489909);
-  return Math.abs(h ^ (h >>> 16));
-}
-
-const availabilityCache = {};
-
-/** 'open' | 'booked' | 'hold' for one machine on one ISO date.
-    Statuses are drawn in multi-day blocks, not per-day, because real
-    rentals and real shop holds span consecutive days. */
+/** 'open' | 'booked' | 'hold' for one machine on one date.
+    Reads the map fetched from the database — the old version generated
+    this from a hash, which is why it needed a hash function at all. */
 function dayStatus(machineId, iso) {
-  const key = machineId + iso;
-  if (availabilityCache[key]) return availabilityCache[key];
-
   const m = MACHINES.find(x => x.id === machineId);
-  const dayNum = Math.floor(fromISO(iso).getTime() / 86400000);
-  let out = 'open';
-
-  if (m && m.status === 'maintenance' && iso <= m.maintenanceUntil) {
-    out = 'hold';                                     // fleet-app block
-  } else if (hashCode(machineId + 'h' + Math.floor(dayNum / 3)) % 100 < 3) {
-    out = 'hold';                                     // 3-day service window
-  } else if (hashCode(machineId + 'b' + Math.floor(dayNum / 2)) % 100 < 26) {
-    out = 'booked';                                   // 2-day rental block
-  } else {
-    const dow = fromISO(iso).getDay();                // weekends fill first
-    if ((dow === 5 || dow === 6) &&
-        hashCode(machineId + 'w' + Math.floor(dayNum / 2)) % 100 < 22) out = 'booked';
-  }
-
-  availabilityCache[key] = out;
-  return out;
+  if (!m) return 'booked';
+  const row = (AVAILABILITY[m.uuid] || {})[iso];
+  if (!row) return 'open';               // outside the fetched window
+  if (row.available) return 'open';
+  return row.reason === 'hold' ? 'hold' : 'booked';
 }
 
-/** True only if every night in the range is open. No double-booking. */
+/** True only if every day in the range is open. The authoritative check
+    is the exclusion constraint in Postgres; this is the UI's fast path. */
 function isRangeOpen(machineId, startISO, endISO) {
   const days = eachDay(startISO, endISO);
   return days.length > 0 && days.every(d => dayStatus(machineId, d) === 'open');
+}
+
+/** Re-fetch after a booking is written so the calendar reflects it. */
+function refreshAvailability() {
+  return fetch(window.TALUS_CONFIG.url + '/rest/v1/rpc/get_availability', {
+    method: 'POST',
+    headers: {
+      apikey: window.TALUS_CONFIG.key,
+      Authorization: 'Bearer ' + window.TALUS_CONFIG.key,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ p_tenant_slug: TENANT_SLUG, p_from: isoOffset(0), p_to: isoOffset(AVAIL_DAYS) })
+  }).then(r => r.json()).then(rows => {
+    AVAILABILITY = {};
+    rows.forEach(r => {
+      (AVAILABILITY[r.machine_id] = AVAILABILITY[r.machine_id] || {})[r.day] =
+        { available: r.available, reason: r.reason };
+    });
+  });
 }
 
 /* ============================================================
@@ -290,26 +232,29 @@ const CANCEL_POLICY = [
 ];
 
 /* ============================================================
+   LOCAL BOOKING HISTORY — still browser-only. Writing bookings to
+   the database is the next step; until then these use machine
+   CODES so they resolve against the live fleet.
    SEED BOOKINGS — GET /api/bookings?phone=
    ============================================================ */
 const SEED_BOOKINGS = [
   {
     code: 'ADV-4417',
-    machineId: 'utv-maverick-x3',
+    machineId: 'VEH-01',
     start: isoOffset(9), end: isoOffset(11),
     riders: 4, addons: ['helmets', 'delivery'], insurance: true,
     total: 1893.42, status: 'confirmed', paid: true
   },
   {
     code: 'ADV-3120',
-    machineId: 'ski-spark-trixx',
+    machineId: 'VEH-09',
     start: isoOffset(-34), end: isoOffset(-33),
     riders: 2, addons: ['fuel'], insurance: false,
     total: 412.06, status: 'completed', paid: true
   },
   {
     code: 'ADV-2884',
-    machineId: 'snow-renegade',
+    machineId: 'VEH-07',
     start: isoOffset(-121), end: isoOffset(-119),
     riders: 2, addons: ['helmets'], insurance: true,
     total: 1204.88, status: 'completed', paid: true
@@ -350,6 +295,16 @@ function money(n) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function money0(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+
+/* Deterministic hash — the availability engine that needed this is gone;
+   the artwork generator still uses it for per-machine ridge lines. */
+function hashCode(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 15; h = Math.imul(h, 2246822507);
+  h ^= h >>> 13; h = Math.imul(h, 3266489909);
+  return Math.abs(h ^ (h >>> 16));
+}
 
 /* ============================================================
    ART — retro sunburst + ridge line, the logo motif.

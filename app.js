@@ -58,31 +58,34 @@ function fmtPhone(v) {
 }
 
 /* ============================================================
-   PRICING — one function, used by checkout, summary, and the
-   action bar so a number can never disagree with itself.
+   PRICING — delegates to TalusCore so the widget and this site
+   can never disagree. Core works in integer cents (matching the
+   database); the views here render dollars, so this converts at
+   the boundary and nowhere else.
    ============================================================ */
 function quote(draft) {
   const m = machine(draft.machineId);
-  const days = eachDay(draft.start, draft.end).length;
-  const riders = draft.riders || 1;
-  const base = m.dayRate * days;
-  const discount = days >= 3 ? base * MULTIDAY_DISCOUNT : 0;
-
-  const addonLines = (draft.addons || []).map(id => {
-    const a = ADDONS.find(x => x.id === id);
-    let amt = a.price;
-    if (a.per === 'day') amt = a.price * days;
-    if (a.per === 'rider/day') amt = a.price * days * riders;
-    return { id: a.id, label: a.label, per: a.per, amount: amt };
-  });
-  const addonsTotal = addonLines.reduce((s, l) => s + l.amount, 0);
-  const insurance = draft.insurance ? m.insurance * days : 0;
-
-  const subtotal = base - discount + addonsTotal + insurance;
-  const tax = subtotal * TAX_RATE;
-  const total = subtotal + tax;
-
-  return { m, days, riders, base, discount, addonLines, addonsTotal, insurance, subtotal, tax, total, deposit: m.deposit };
+  const core = window.TalusCore.quote(
+    {
+      day_rate_cents: Math.round(m.dayRate * 100),
+      deposit_cents: Math.round(m.deposit * 100),
+      insurance_cents_per_day: Math.round(m.insurance * 100)
+    },
+    {
+      start: draft.start, end: draft.end, riders: draft.riders,
+      addons: draft.addons, insurance: draft.insurance
+    },
+    TENANT, PRICING_RULES
+  );
+  const d = c => c / 100;
+  return {
+    m, days: core.days, riders: core.riders,
+    base: d(core.base), discount: d(core.discount),
+    addonLines: core.addonLines.map(l => ({ id: l.key, label: l.label, per: l.per, amount: d(l.amount) })),
+    addonsTotal: d(core.addonsTotal), insurance: d(core.insurance),
+    subtotal: d(core.subtotal), tax: d(core.tax), taxBps: core.taxBps,
+    total: d(core.total), deposit: d(core.deposit)
+  };
 }
 
 /* ============================================================
@@ -226,7 +229,7 @@ function summaryPanel(q, draft, opts) {
       ${q.discount ? `<div class="lines__row lines__row--credit"><span>3+ day discount (10%)</span><span>−${money(q.discount)}</span></div>` : ''}
       ${q.addonLines.map(l => `<div class="lines__row"><span>${esc(l.label)}</span><span>${money(l.amount)}</span></div>`).join('')}
       ${q.insurance ? `<div class="lines__row"><span>Damage waiver</span><span>${money(q.insurance)}</span></div>` : ''}
-      <div class="lines__row lines__row--muted"><span>Utah sales tax (7.45%)</span><span>${money(q.tax)}</span></div>
+      <div class="lines__row lines__row--muted"><span>Sales tax (${(q.taxBps/100).toFixed(2)}%)</span><span>${money(q.tax)}</span></div>
     </div>
     <hr class="hr">
     <div class="lines__total"><span>Due today</span><b>${money(q.total)}</b></div>
@@ -437,9 +440,7 @@ function viewMachine(r) {
             <div class="flexrow">
               <span class="chip chip--sand">${esc(m.catLabel)}</span>
               <span class="chip chip--ghost">${m.seats} ${m.seats === 1 ? 'seat' : 'seats'}</span>
-              ${m.status === 'maintenance' && m.maintenanceUntil >= toISO(new Date())
-                ? '<span class="chip chip--rust">In service through ' + esc(fmtDate(m.maintenanceUntil, { month: 'short', day: 'numeric' })) + '</span>'
-                : '<span class="chip">In the yard</span>'}
+              <span class="chip">In the yard</span>
             </div>
             <p class="lede mt-m">${esc(m.blurb)}</p>
             <dl class="speclist mt-m">
@@ -1072,8 +1073,8 @@ function stepPay(draft, q) {
         total: q.total, status: 'confirmed', paid: true,
         name: draft.name, phone: draft.phone, email: draft.email
       };
-      // lock the days so the calendar reflects it immediately
-      eachDay(draft.start, draft.end).forEach(d => { availabilityCache[draft.machineId + d] = 'booked'; });
+      // availability now lives in the database; re-read it
+      refreshAvailability().then(() => {});
       store.bookings.unshift(booking);
       store.lastCode = code;
       store.draft = null;
@@ -1217,7 +1218,7 @@ function viewBookings() {
     if (act === 'cancel') {
       if (!confirm('Cancel ' + b.code + '? Free cancellation applies more than 48 hours out.')) return;
       b.status = 'cancelled';
-      eachDay(b.start, b.end).forEach(d => { availabilityCache[b.machineId + d] = 'open'; });
+      refreshAvailability().then(() => {});
       save(); toast('Cancelled — refund text sent'); viewBookings();
     }
     if (act === 'extend') {
@@ -1225,7 +1226,7 @@ function viewBookings() {
       const newEnd = toISO(new Date(fromISO(b.end).getTime() + 86400000));
       if (dayStatus(b.machineId, newEnd) !== 'open') return toast('Next day is already booked on that machine');
       b.end = newEnd;
-      availabilityCache[b.machineId + newEnd] = 'booked';
+      refreshAvailability().then(() => {});
       // re-price the whole booking so multi-day discounts and per-day
       // add-ons stay consistent with what checkout would have quoted
       b.total = quote(b).total;
@@ -1240,6 +1241,8 @@ function viewBookings() {
 
 function bookingCard(b, active) {
   const m = machine(b.machineId);
+  if (!m) return `<div class="card card--pad"><span class="mcard__brand">${esc(b.code)}</span>
+    <p class="small">This machine is no longer in the fleet. Call us about this reservation.</p></div>`;
   const statusChip = b.status === 'cancelled' ? '<span class="chip chip--rust">Cancelled</span>'
     : b.status === 'completed' ? '<span class="chip chip--sand">Completed</span>'
     : '<span class="chip">Confirmed</span>';
@@ -1307,5 +1310,15 @@ function viewNotFound() {
   </div></div>`;
 }
 
-/* ── boot ──────────────────────────────────────────────────── */
-router();
+/* ── boot ──────────────────────────────────────────────────────
+   Wait for the live fleet before the first render, or the home page
+   paints an empty grid and then jumps. */
+app.innerHTML = '<div class="wrap page"><p class="lede">Loading…</p></div>';
+TALUS_READY
+  .then(() => { router(); })
+  .catch(err => {
+    console.error('[talus]', err);
+    app.innerHTML = '<div class="wrap page"><div class="empty">' +
+      '<div class="empty__icon">\u26A0\uFE0F</div><h2 class="d3">Can\'t reach the booking service</h2>' +
+      '<p class="lede mt-s">Please call to reserve while we sort this out.</p></div></div>';
+  });
