@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Book a ride</title>
+<meta name="description" content="Reserve UTVs, ATVs, snowmobiles and jet skis. Live availability, sign your waiver online, book in under two minutes.">
+<meta name="theme-color" content="#3F5F58">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Asap+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Copy in the shell is filled from the tenant row at boot, so this
+     file is not operator-specific. -->
+
+<div class="utilbar">
+  <div class="wrap utilbar__in">
+    <span class="utilbar__tag" data-brand-tag></span>
+    <div class="utilbar__links">
+      <a data-brand-phone href="#"></a>
+      <a data-brand-email href="#"></a>
+    </div>
+  </div>
+</div>
+
+<header class="hdr">
+  <div class="wrap hdr__in">
+    <a class="brand" href="#/" aria-label="Home">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__word" data-brand-word></span>
+    </a>
+    <nav class="hdr__nav" aria-label="Main">
+      <a href="#/browse" data-nav="browse" class="hdr__nav-wide">FLEET</a>
+      <a href="#/bookings" data-nav="bookings"><span class="hide-sm">MY </span>BOOKINGS</a>
+      <a href="#/signin" data-nav="signin" data-auth-out hidden>SIGN IN</a>
+    </nav>
+    <a class="btn btn--amber btn--sm hdr__cta" href="#/cart">
+      TRIP<span class="cartbadge" id="cartCount" hidden></span>
+    </a>
+  </div>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<footer class="ftr">
+  <div class="wrap ftr__in">
+    <div>
+      <p class="ftr__word" data-brand-word></p>
+      <p class="ftr__note" data-brand-address></p>
+    </div>
+    <div class="ftr__cols">
+      <div>
+        <h4>RENT</h4>
+        <a href="#/browse?cat=utv">UTVs</a>
+        <a href="#/browse?cat=atv">ATVs</a>
+        <a href="#/browse?cat=snowmobile">Snowmobiles</a>
+        <a href="#/browse?cat=jetski">Jet Skis</a>
+      </div>
+      <div>
+        <h4>MANAGE</h4>
+        <a href="#/signin">Sign in</a>
+        <a href="#/bookings">My bookings</a>
+        <a href="#/waiver">Rental agreement</a>
+        <a href="#/policy">Cancellation policy</a>
+      </div>
+    </div>
+  </div>
+  <div class="wrap ftr__legal">
+    <span>&copy; <span data-brand-word></span></span>
+  </div>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- Shared core: pricing, availability and the data layer. The embed
+     widget loads the same two files, which is what stops the site and
+     the widget disagreeing about a price. -->
+<script src="core/config.js"></script>
+<script src="core/core.js"></script>
+<script src="core/checkout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

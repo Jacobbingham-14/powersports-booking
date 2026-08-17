@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner site — embedded booking widget</title>
+<style>
+  /* Deliberately hostile host styles. A real operator's WordPress
+     theme will do worse than this, and the widget's Shadow DOM has
+     to survive all of it. */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, serif; background: #16202b; color: #dfe6ee; line-height: 2; }
+  h1, h2, h3 { font-family: "Comic Sans MS", cursive; letter-spacing: 2px; }
+  a { color: #ff6699 !important; }
+  button, input, select { font-size: 22px !important; border: 4px dashed #ff6699 !important;
+                          background: #ff0 !important; color: #000 !important; }
+  div { border-radius: 0 !important; }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 32px 20px; }
+  .hero { background: linear-gradient(160deg, #23384d, #16202b); padding: 56px 20px; text-align: center; }
+  .note { background: #0f1720; border-left: 4px solid #ff6699; padding: 16px 20px; margin: 28px 0; font-size: 15px; }
+  code { background: #0b1219; padding: 2px 6px; font-family: ui-monospace, Menlo, monospace; }
+  pre { background: #0b1219; padding: 16px; overflow-x: auto; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Wasatch Backcountry Tours</h1>
+  <p>A partner's own website, with their own awful styles.</p>
+</div>
+
+<div class="wrap">
+  <h2>Reserve a machine</h2>
+  <p>Everything below this line is the embedded widget.</p>
+
+  <!-- ── the entire integration ─────────────────────────────── -->
+  <div id="booking-widget"></div>
+  <script src="../embed/embed.js" data-tenant="adventourage" defer></script>
+  <!-- ───────────────────────────────────────────────────────── -->
+
+  <div class="note">
+    <p><strong>What this page is for.</strong> The host styles above set 22px yellow
+    inputs with dashed pink borders and square corners on every <code>div</code>. None of
+    it reaches the widget, and none of the widget's styles leak back out — that is what
+    the Shadow DOM buys.</p>
+
+    <p>The widget loads the same <code>core/core.js</code> the full booking site loads, so
+    the price shown here and the price shown there come from one function, checked against
+    one database. There is no second pricing implementation to drift.</p>
+
+    <p>Two lines is the whole integration:</p>
+    <pre>&lt;div id="booking-widget"&gt;&lt;/div&gt;
+&lt;script src="https://…/embed/embed.js" data-tenant="your-slug" defer&gt;&lt;/script&gt;</pre>
+
+    <p>Brand colours, fonts, fleet, rates, add-ons and the rental agreement all come from
+    that tenant's row. Onboarding operator #2 is an <code>INSERT</code>, not a deploy.</p>
+
+    <p><strong>Origin gating.</strong> The tenant row lists which domains may mount this.
+    An unlisted origin gets a polite refusal here, and the Edge Function refuses it again
+    server-side — the client-side check is a courtesy, not the boundary.</p>
+  </div>
+
+  <h3>More of the partner's page</h3>
+  <p>Content continues below the widget, unaffected.</p>
+</div>
+
+</body>
+</html>

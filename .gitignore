@@ -1,3 +1,14 @@
 .DS_Store
 .vercel
 node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# Real credentials never enter the repo. apps/site/core/config.js is
+# committed on purpose — the publishable key it holds is meant to be
+# public, and RLS is the boundary.
+.env
+.env.local
+.env*.local
+supabase/.temp/

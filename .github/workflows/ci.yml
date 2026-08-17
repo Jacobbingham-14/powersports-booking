@@ -1,0 +1,139 @@
+name: CI
+
+# ============================================================
+# The rule this pipeline exists to enforce: nothing about this
+# backend exists only in a dashboard.
+#
+# Every job below applies the SAME files a deploy applies —
+# supabase/migrations/*.sql in filename order — to a throwaway
+# Postgres, and then runs the suite against it. A schema change that
+# is not in a migration cannot pass, because there is nowhere else
+# for it to come from.
+# ============================================================
+
+on:
+  push:
+    branches: [main, rebuild]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database:
+    name: Migrations, policies and tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        # Matches Supabase's major version. btree_gist and pgcrypto
+        # both ship in the standard image.
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: powersports
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/powersports
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install the Postgres client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client-15
+
+      - run: npm ci
+
+      - name: Apply every migration, in order
+        run: scripts/db.sh reset
+
+      # The seed drives the real write functions rather than
+      # INSERTing past them, so a broken state machine fails here.
+      - name: Seed
+        run: scripts/db.sh seed
+
+      - name: Test
+        run: npm test
+
+      # A second reset proves the migrations are not order-dependent
+      # on leftover state from the seed.
+      - name: Re-apply from scratch
+        run: scripts/db.sh reset && npm test
+
+  operator:
+    name: Operator app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+        working-directory: apps/operator
+      - run: npm run typecheck
+        working-directory: apps/operator
+      - name: Build
+        working-directory: apps/operator
+        env:
+          # Build-time placeholders. Every page is dynamic, so
+          # nothing is rendered against these.
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-placeholder
+          SUPABASE_SERVICE_ROLE_KEY: build-placeholder
+        run: npm run build
+
+  site:
+    name: Customer site and widget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # The customer surfaces are deliberately no-build vanilla JS,
+      # so the check that matters is that they parse.
+      - name: Syntax check
+        run: |
+          for f in apps/site/core/*.js apps/site/app.js apps/site/embed/embed.js; do
+            node --check "$f"
+          done
+
+      # The publishable key is public by design; a service-role key,
+      # a Stripe secret or a webhook secret is not. apps/site ships
+      # verbatim, so this is the last chance to catch one.
+      - name: No secret material in client code
+        run: node scripts/check-client-secrets.mjs
+
+  functions:
+    name: Edge Functions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck
+        run: |
+          for fn in supabase/functions/*/index.ts; do
+            echo "→ $fn"
+            deno check --no-lock "$fn"
+          done

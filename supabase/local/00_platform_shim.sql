@@ -1,0 +1,75 @@
+-- ============================================================
+-- LOCAL PLATFORM SHIM — never applied to Supabase.
+--
+-- Supabase hands you a database that already has an `auth` schema,
+-- the `anon` / `authenticated` / `service_role` roles, and the
+-- `auth.uid()` / `auth.jwt()` helpers. A vanilla Postgres does not.
+--
+-- This file creates just enough of that surface for the real
+-- migrations in supabase/migrations/ to apply unchanged against a
+-- throwaway cluster, so CI and `npm test` exercise the SAME sql the
+-- hosted project runs — including every RLS policy.
+--
+-- If this file and Supabase ever disagree, this file is the bug.
+-- ============================================================
+
+create schema if not exists auth;
+create schema if not exists extensions;
+create schema if not exists storage;
+
+-- ── roles ────────────────────────────────────────────────────
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    create role anon nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    create role service_role nologin noinherit bypassrls;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticator') then
+    create role authenticator noinherit login;
+  end if;
+end $$;
+
+grant anon, authenticated, service_role to authenticator;
+grant usage on schema auth, extensions, storage to anon, authenticated, service_role;
+
+-- ── auth.users ───────────────────────────────────────────────
+-- Only the columns anything in this codebase actually reads.
+create table if not exists auth.users (
+  id             uuid primary key default gen_random_uuid(),
+  email          text unique,
+  phone          text,
+  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  created_at     timestamptz not null default now()
+);
+
+-- ── request context ──────────────────────────────────────────
+-- PostgREST sets request.jwt.claims per request; these helpers read
+-- it. Tests set the same GUC, so a test "signs in" exactly the way a
+-- real request does.
+create or replace function auth.jwt() returns jsonb
+language sql stable as $$
+  select coalesce(
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb,
+    '{}'::jsonb
+  )
+$$;
+
+create or replace function auth.uid() returns uuid
+language sql stable as $$
+  select nullif(auth.jwt() ->> 'sub', '')::uuid
+$$;
+
+create or replace function auth.role() returns text
+language sql stable as $$
+  select coalesce(auth.jwt() ->> 'role', current_setting('role', true))
+$$;
+
+create or replace function auth.email() returns text
+language sql stable as $$
+  select auth.jwt() ->> 'email'
+$$;

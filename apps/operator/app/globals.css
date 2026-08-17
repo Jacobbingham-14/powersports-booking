@@ -1,0 +1,231 @@
+/* ============================================================
+   Operator console.
+
+   The same palette and type as the customer site — this is one
+   company and one product, and a counter hand switching between
+   them should not feel a seam. What differs is density: this is
+   used one-handed on a phone at a counter with a queue behind it,
+   so targets are large, the important number is always the biggest
+   thing in its row, and nothing important hides behind a hover.
+   ============================================================ */
+
+:root {
+  --sage:        #5C847C;
+  --sage-dark:   #3F5F58;
+  --sage-deep:   #2C4741;
+  --sage-tint:   #E4EDEA;
+  --amber:       #FFB033;
+  --amber-tint:  #FFF0D2;
+  --sand:        #CCC399;
+  --rust:        #C0553C;
+  --rust-tint:   #F8E6E0;
+  --ink:         #33373D;
+  --ink-2:       #54595F;
+  --muted:       #7A828C;
+  --line:        #E3DFD2;
+  --line-strong: #CFC9B6;
+  --white:       #FFFFFF;
+  --paper:       #FBF8EF;
+  --ok:          #2F7D5C;
+  --ok-tint:     #E3F2EA;
+
+  --r-sm: 4px;
+  --r: 8px;
+  --r-lg: 14px;
+  --shadow-1: 0 1px 2px rgba(51,55,61,.06), 0 2px 8px rgba(51,55,61,.05);
+  --font-display: 'Bebas Neue', Impact, sans-serif;
+  --font-ui: 'Oswald', 'Arial Narrow', sans-serif;
+  --font-body: 'Asap Condensed', 'Helvetica Neue', sans-serif;
+}
+
+* , *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  /* Room for the bottom nav on a phone. */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 2px; }
+
+.wrap { width: 100%; max-width: 1100px; margin-inline: auto; padding-inline: 14px; }
+.d1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 6vw, 40px); line-height: 1; }
+.d2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(22px, 4vw, 30px); line-height: 1; }
+.d3 { font-family: var(--font-display); font-weight: 400; font-size: 20px; line-height: 1.1; }
+.eyebrow {
+  font-family: var(--font-ui); font-weight: 600; font-size: 11px;
+  letter-spacing: .15em; text-transform: uppercase; color: var(--muted);
+}
+.muted { color: var(--muted); }
+.small { font-size: 14px; color: var(--muted); }
+.tabnum { font-variant-numeric: tabular-nums; }
+.mt-s { margin-top: 8px; } .mt-m { margin-top: 16px; } .mt-l { margin-top: 26px; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stack { display: grid; gap: 12px; }
+.grid2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+
+/* ── chrome ─────────────────────────────────────────────────── */
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--sage-deep); color: #fff;
+}
+.topbar__in { display: flex; align-items: center; gap: 12px; height: 54px; }
+.topbar__word { font-family: var(--font-display); font-size: 21px; letter-spacing: .02em; }
+.topbar__who { margin-left: auto; font-size: 13px; opacity: .78; text-align: right; line-height: 1.2; }
+.topbar__role {
+  display: inline-block; font-family: var(--font-ui); font-size: 10px;
+  letter-spacing: .12em; text-transform: uppercase; opacity: .7;
+}
+
+.nav {
+  position: sticky; bottom: 0; z-index: 40;
+  background: var(--white); border-top: 1px solid var(--line);
+  display: flex; padding-bottom: env(safe-area-inset-bottom);
+}
+.nav a {
+  flex: 1; text-align: center; padding: 9px 4px 11px;
+  font-family: var(--font-ui); font-size: 11px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.nav a b { display: block; font-size: 19px; line-height: 1.1; font-weight: 400; }
+.nav a[aria-current='page'] { color: var(--sage-deep); background: var(--sage-tint); }
+
+@media (min-width: 760px) {
+  .nav { position: sticky; top: 54px; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* ── surfaces ───────────────────────────────────────────────── */
+.card {
+  background: var(--white); border: 1px solid var(--line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-1);
+}
+.card--pad { padding: 14px 16px; }
+.card--flag { border-left: 4px solid var(--amber); }
+.card--alert { border-left: 4px solid var(--rust); background: var(--rust-tint); }
+.card--ok { border-left: 4px solid var(--ok); }
+
+.section__hd {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin: 22px 0 10px;
+}
+
+/* ── the counter row ────────────────────────────────────────── */
+/* One booking, everything the counter needs, no tap required. */
+.job { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 13px 15px; }
+.job__who { font-family: var(--font-ui); font-size: 17px; font-weight: 600; }
+.job__when { font-size: 14px; color: var(--muted); }
+.job__code {
+  font-family: var(--font-ui); letter-spacing: .06em; font-size: 13px;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-sm);
+  padding: 1px 6px;
+}
+.job__machines { grid-column: 1 / -1; font-size: 14px; color: var(--ink-2); }
+.job__flags { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.job__money { text-align: right; font-family: var(--font-display); font-size: 22px; }
+
+/* ── chips ──────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-ui); font-size: 11px; font-weight: 600;
+  letter-spacing: .07em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 100px; white-space: nowrap;
+}
+.chip--ok { background: var(--ok-tint); color: var(--ok); }
+.chip--warn { background: var(--amber-tint); color: #8A5A08; }
+.chip--bad { background: var(--rust-tint); color: var(--rust); }
+.chip--quiet { background: var(--paper); color: var(--muted); border: 1px solid var(--line); }
+.chip--sage { background: var(--sage-tint); color: var(--sage-deep); }
+
+/* ── controls ───────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 14px;
+  letter-spacing: .05em; text-transform: uppercase;
+  padding: 11px 16px; border-radius: var(--r); border: 0; cursor: pointer;
+  background: var(--sage-dark); color: #fff;
+  /* Counter-sized: this gets pressed with a thumb, in gloves. */
+  min-height: 44px;
+}
+.btn:hover { background: var(--sage-deep); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn--amber { background: var(--amber); color: #4A3208; }
+.btn--amber:hover { background: #E0921A; }
+.btn--danger { background: var(--rust); }
+.btn--ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--line-strong); }
+.btn--ghost:hover { background: var(--paper); }
+.btn--sm { padding: 7px 11px; font-size: 12px; min-height: 34px; }
+.btn--block { width: 100%; }
+
+.field { display: block; margin-bottom: 12px; }
+.field > span {
+  display: block; font-family: var(--font-ui); font-size: 11px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px;
+}
+.input, select.input, textarea.input {
+  width: 100%; padding: 10px 12px; min-height: 44px;
+  border: 1.5px solid var(--line-strong); border-radius: var(--r);
+  background: var(--white); font-size: 16px; /* 16px stops iOS zooming on focus */
+}
+.input:focus { border-color: var(--sage); outline: none; box-shadow: 0 0 0 3px var(--sage-tint); }
+textarea.input { min-height: 70px; }
+
+.result { margin-top: 10px; padding: 9px 12px; border-radius: var(--r); font-size: 15px; }
+.result--ok { background: var(--ok-tint); color: var(--ok); }
+.result--bad { background: var(--rust-tint); color: var(--rust); }
+
+/* ── tables ─────────────────────────────────────────────────── */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.data { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.data th {
+  text-align: left; font-family: var(--font-ui); font-size: 11px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+table.data td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
+table.data tr:last-child td { border-bottom: 0; }
+table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── the reservation grid ───────────────────────────────────── */
+/* Read-only in v1. Moving a booking is reschedule_booking(), which
+   enforces the policy window — a drag that skipped that would be a
+   lie about what the system does. */
+.calgrid { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.calgrid th, .calgrid td { padding: 0; }
+.calgrid th.machine {
+  position: sticky; left: 0; z-index: 2; background: var(--white);
+  text-align: left; padding: 4px 8px; min-width: 118px;
+  border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line);
+  font-family: var(--font-ui); font-size: 12px; white-space: nowrap;
+}
+.calgrid th.day {
+  font-family: var(--font-ui); font-size: 10px; font-weight: 600; color: var(--muted);
+  width: 26px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.calgrid th.day.weekend { color: var(--sage-dark); background: var(--sage-tint); }
+.calgrid td.cell {
+  width: 26px; height: 26px; border-right: 1px solid #F1EDE1;
+  border-bottom: 1px solid #F1EDE1; background: var(--white);
+}
+.calgrid td.cell.booked { background: var(--sage-dark); }
+.calgrid td.cell.pending { background: var(--amber); }
+.calgrid td.cell.maintenance { background: repeating-linear-gradient(45deg, var(--rust) 0 4px, #fff 4px 8px); }
+.calgrid td.cell.seasonal,
+.calgrid td.cell.weather { background: repeating-linear-gradient(45deg, var(--sand) 0 4px, #fff 4px 8px); }
+.calgrid td.cell.turnaround { background: var(--line-strong); }
+.calgrid td.cell.out { background: #F1EDE1; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+
+.meter { height: 7px; background: var(--line); border-radius: 100px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--sage); }
+
+.empty { text-align: center; padding: 34px 16px; color: var(--muted); }

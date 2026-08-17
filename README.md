@@ -1,130 +1,159 @@
-# Powersports Booking — customer-facing design prototype
+# Powersports rental platform
 
-A clickable, mobile-first design build of the customer app described in
-`powersports-booking-prd.md`, styled off adventourage.com.
+Booking and fleet operations for powersports rental operators — UTVs, ATVs,
+snowmobiles, jet skis. One company, one product, one database: the customer
+booking flow and the operator's counter tools are the same system, not two
+apps talking over a webhook.
 
-**Run it:**
+Multi-tenant. Each operator is a tenant with their own brand, fleet, rates,
+policies and Stripe account. Onboarding operator #2 is an `INSERT`.
 
-```bash
-cd ~/Desktop/powersports-booking && python3 -m http.server 8080
+```
+apps/site        customer booking site + embeddable widget (vanilla, no build)
+apps/operator    the counter app (Next.js, authenticated)
+supabase/        migrations, RLS, functions, Edge Functions, seed — all committed
+tests/           concurrency, state machine, refunds, availability, security
 ```
 
-Then open http://localhost:8080. No build step, no dependencies. (Open
-`index.html` directly and it works too, minus the Google Fonts.)
+---
+
+## Run it
+
+Needs Node 20+ and Postgres 15 with `btree_gist` and `pgcrypto` (both ship with
+the standard build). Docker is not required.
+
+```bash
+npm install
+npm run db:setup          # apply every migration, then seed
+npm test                  # 96 tests against that database
+```
+
+`scripts/db.sh` applies `supabase/local/00_platform_shim.sql` — a stand-in for the
+`auth` schema and the `anon`/`authenticated`/`service_role` roles Supabase
+provides — and then every file in `supabase/migrations/` in filename order. The
+tests therefore exercise the *same* SQL a deploy applies, including every RLS
+policy.
+
+```bash
+npm run site:dev          # http://localhost:8080
+npm run operator:dev      # http://localhost:3000
+```
+
+Point `apps/site/core/config.js` and `apps/operator/.env` at a Supabase project
+first — see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ---
 
-## What's built
+## The five rules
 
-| PRD section | Screen | Route |
-|---|---|---|
-| §3 Browsing | Home with dual entry (date-first / machine-first) | `#/` |
-| §3 Date-first | Availability-filtered results | `#/browse?start=&end=` |
-| §3 Machine-first | Fleet grid, category filters | `#/browse?cat=` |
-| §3 Availability | Machine detail + 2-month live calendar | `#/m/:id` |
-| §3 Checkout 1 | Confirm machine, dates, riders, add-ons | `#/book/1` |
-| §3 Checkout 2 | Rider info → SMS one-time code | `#/book/2` |
-| §3 Checkout 3 | Waiver, read-gated, signature capture | `#/book/3` |
-| §3 Checkout 4 | Full price breakdown, payment | `#/book/4` |
-| §3 | Confirmation + the SMS that goes out | `#/done` |
-| §4 Sign-in | Phone + code, no password | `#/signin` |
-| §4 Manage | My Bookings: cancel / reschedule / add a day | `#/bookings` |
-| §5 Weather | Conditions widget on home + machine pages | — |
+Everything else follows from these.
 
-**Waiver-before-payment is enforced, not just sequenced.** Step 4 is
-unreachable until three gates pass: the agreement is scrolled to the end,
-the signature canvas has real ink, and the agree box is checked. Deep-linking
-to `#/book/4` bounces back to step 3. Same for step 3 without rider info.
+**Money is integer cents plus a currency code.** Dollars exist only at the
+moment of display. Percentages are basis points. There is no float in any
+pricing path, and `tests/pricing.test.mjs` fails by a cent if one appears.
 
-**Not built** (deliberately, per PRD scope): the API itself, real SMS, real
-payments, dynamic pricing, referral credit.
+**Rental length is calendar days and named slots in the tenant's timezone.**
+Never a subtraction of two instants. `app.tenant_today()` is the only source of
+"today"; the browser clock is never trusted for a business date. Event times —
+`signed_at`, `captured_at` — are `timestamptz`, because those really are
+instants.
 
----
+**Availability is derived, never stored.** There is no availability table and a
+test asserts that no table with such a name exists. It is a function of
+bookings, blocks, machine state and season windows, computed on read.
 
-## The API seam
+**Double-booking is prevented by the database.** One exclusion constraint on
+one table, `machine_occupancy`, covers every conflict: booking vs booking,
+booking vs maintenance block, block vs block, half-day vs full-day. No
+application code is trusted with it. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#occupancy).
 
-> The proposed contract between this app and the fleet/owner app is drafted in
-> **[API-CONTRACT.md](API-CONTRACT.md)** — unresolved questions are listed in §5.
-> Nothing below is built yet.
-
-`data.js` is the entire mock layer. Every export is annotated with the
-endpoint it becomes, so wiring the real backend is a one-file change:
-
-- `MACHINES` → `GET /api/machines` — shape mirrors PRD §2.2 (id, type,
-  status, seats, rates). The fleet app owns `status`; this app only reads it.
-- `dayStatus(machineId, iso)` → `GET /api/availability` — returns
-  `open | booked | hold`. `hold` is a fleet-app maintenance block and is
-  never sellable. `atv-outlander-max` is seeded with an active hold so you
-  can see the behavior; `isRangeOpen()` is the no-double-booking check.
-- `WEATHER` → OpenWeather `/data/2.5/forecast` at Midway (40.512, -111.474).
-- `SEED_BOOKINGS` → `GET /api/bookings?phone=`.
-- OTP → `POST /api/auth/start` and `/api/auth/verify`. Any 6 digits verify
-  in the prototype.
-
-Availability is generated deterministically from a hash so the calendar is
-stable across reloads, and it's drawn in multi-day blocks because real
-rentals and real shop holds span consecutive days.
-
-`quote()` in `app.js` is the single pricing authority — the summary panel,
-the sticky action bar, the payment page, and the "add a day" action all call
-it, so no two numbers on screen can disagree.
+**Machine state is what the operator set.** `in_service`, `maintenance`,
+`offline`, `retired`. There is no `rented` state — that is a consequence of a
+booking, and two systems asserting the same fact is two systems that will
+disagree.
 
 ---
 
-## Operator Command Center (`/admin/`)
+## The security boundary
 
-Dark-by-default operator console with a **light/dark toggle** in the top bar
-(persisted per browser, defaults to the OS preference). Dark mode is nothing but
-token overrides in `admin/admin.css`, so **light mode is the customer design
-system unchanged** — `--paper`, `--ink`, `--line` and every shadow come straight
-from `styles.css`. Only the status ramp is redefined per theme, because
-`#7FC3A2` is unreadable on white.
+The publishable key is public. It ships in a `<script>` tag on operators' own
+websites, and everything is designed around an attacker holding it.
 
-### Basemap
+| Role | Can |
+|---|---|
+| `anon` | `SELECT` on the `catalog_*` views; `get_availability()`; `quote_booking()`. Nothing else. |
+| `authenticated` | The above, plus their own customer rows — or, for staff, their tenant's rows. Still no writes. |
+| `service_role` | Everything. Held only by Edge Function secrets and the operator app's server environment. |
 
-Real satellite imagery via **MapLibre GL** + **Esri World Imagery**, which needs
-no API key — it runs with nothing to provision. Swap providers in one place,
-`SAT_STYLE.sources.sat.tiles` in `admin/admin.js`:
+There are **no** `INSERT`, `UPDATE` or `DELETE` grants to `anon` or
+`authenticated` anywhere in the schema, and no write policies. A customer
+cannot PATCH a booking because the privilege does not exist — not because a
+policy happens to say no. Migration `0011` fails the build if that ever stops
+being true, and `tests/security.test.mjs` connects *as those roles* and checks
+it from the outside.
 
-| Provider | Free tier | Notes |
-|---|---|---|
-| Esri World Imagery *(current)* | keyless | Attribution required. Check Esri's terms before commercial use. |
-| MapTiler Satellite | ~100k tiles/mo | Token; restrict it by URL — this repo is public. |
-| Mapbox Satellite Streets | 50k loads/mo | Best imagery + labels. Token; restrict by URL. |
-
-Everything else is provider-agnostic: vehicles are lat/lon, geofences are
-GeoJSON polygons, markers are DOM elements. Nothing but that one `tiles` array
-knows who serves the imagery.
-
-Geofences are evaluated **per vehicle category** — land units against the trail
-ring, watercraft against the open-water ring. A single ring flags every jet ski
-as permanently breached, which trains a dispatcher to ignore geofence alerts.
-
-**No auth.** `robots.txt` disallows `/admin/` and the page sends `noindex`, but
-that is obscurity, not access control. Put real auth in front of this before it
-carries live telemetry or real customer names.
-
-## Design system
-
-Lifted from adventourage.com so this reads as the same company:
-
-- **Type** — Bebas Neue (display), Oswald (UI/nav/buttons), Asap Condensed (body)
-- **Color** — sage `#5C847C`, amber `#FFB033`, cream `#FFF4D8`, sand `#CCC399`,
-  rust `#C0553C`, ink `#33373D`
-- **Art** — no photography available, so machines get a generated retro
-  sunburst in the logo's motif. The foreground varies by category (ridgelines
-  + dust trail for UTV/ATV, snowfall for sleds, wave crests for jet skis) and
-  the palette rotates per machine, so a grid of cards doesn't read as one
-  repeated shape. Swap `artSVG()` for `<img>` when real photos exist.
-
-Tokens live at the top of `styles.css`. Layout is mobile-first with a sticky
-bottom action bar through checkout.
+Every write goes through a function in `supabase/migrations/0009`–`0013`. The
+complete list of mutations any server can perform is the `svc_*` functions in
+`0013_service_api.sql`, which is short enough to read in one sitting.
 
 ---
 
-## Open items still owed (PRD §7)
+## What the tests actually test
 
-- Cancellation windows on `#/policy` are placeholders — needs a real decision.
-- Waiver copy is representative, not lawyer-reviewed.
-- Field names need to be agreed with the fleet-side cofounder before the
-  backend build starts.
+96 tests, all against real Postgres.
+
+- **`concurrency.test.mjs`** — two connections, forced interleaving. Two
+  customers booking the same machine-slot; a maintenance block racing a
+  booking; the expiry job racing an incoming payment, in both directions. Each
+  holds the first transaction open until the second is *provably* blocked on
+  it, rather than firing two requests and hoping.
+- **`state-machine.test.mjs`** — the full lifecycle, and every illegal
+  shortcut being refused by the database rather than by a missing button.
+- **`refunds.test.mjs`** — integer refund maths, deposit holds separate from
+  rental revenue, and a replay of the whole `payment_events` ledger asserting
+  it reproduces the cached balances exactly.
+- **`availability.test.mjs`** — derivation, season wrap-around, server-side
+  window clamping, and that no booking row leaks into an availability response.
+- **`security.test.mjs`** — the table above, checked as `anon` and as
+  `authenticated`.
+- **`pricing.test.mjs`** — cents, basis points, and the server rejecting a
+  client total that is wrong by one.
+
+---
+
+## Honest edges
+
+Two places where the easy thing would be a lie:
+
+**Availability beyond the window.** The server clamps how far ahead it will
+answer (tenant config, default 120 days). Dates outside the returned window
+render as *"call us"* — never as open, never as fully booked. The site and the
+widget share one function for this, so they cannot disagree.
+
+**Email.** Every message is a row in `notifications` before it is a message. No
+screen says "sent" unless a row says `sent`. If no mail provider is configured,
+rows are marked `failed` with that reason — they are never marked sent.
+
+---
+
+## What is deliberately not here
+
+GPS and telemetry, geofencing, live maps, alert feeds, dynamic pricing (weekend
+surge, holiday, early-bird, last-minute), CRM scoring, SMS, native apps,
+weather automation, marketplace features. The prototype had mocked versions of
+most of these; leaving schema for them would invite them back.
+
+"Weather closure" exists, as an `availability_block` kind an operator creates by
+hand — which is what it actually is.
+
+---
+
+## Documents
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit, and why the
+  occupancy table is shaped the way it is
+- [docs/DECISIONS.md](docs/DECISIONS.md) — the open business decisions, where
+  each one touches code, and what was discarded from the prototype
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — deploying, secrets, scheduled
+  jobs, and onboarding a new operator

@@ -1,0 +1,86 @@
+# ============================================================
+# Supabase project configuration — committed, like everything else.
+#
+# The rule this repo exists to enforce: nothing about this backend
+# is configured only in the dashboard. Schema, policies, functions
+# and the settings below all live here and are applied by CI.
+# ============================================================
+
+project_id = "powersports-booking"
+
+[api]
+enabled = true
+port = 54321
+# PostgREST exposes ONLY public. Schema `app` holds every write
+# function and is unreachable over HTTP by construction.
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[db.pooler]
+enabled = true
+default_pool_size = 20
+max_client_conn = 100
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true
+# Signatures and walkaround photos. Both buckets are private and
+# created by migration 0011; access is via short-lived signed URLs.
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:8080"
+additional_redirect_urls = ["http://localhost:3000"]
+# Customer sessions refresh rather than silently expiring after an
+# hour, which is what the prototype's hand-rolled localStorage
+# session did.
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+# Customers prove themselves with a payment and a signed waiver, not
+# with an inbox round-trip. Email sign-in exists so they can come
+# back later on another device and see the reservation.
+otp_expiry = 3600
+
+[auth.sms]
+# No SMS in v1. A2P 10DLC registration is weeks of lead time and
+# nothing in the product depends on it.
+enable_signup = false
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+# Stripe does not carry a Supabase JWT, and the scheduler presents
+# its own shared secret. Both verify their callers themselves.
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.run-jobs]
+verify_jwt = false
+
+[functions.send-notifications]
+verify_jwt = false
+
+# Called by the booking site and the embed widget with the
+# publishable key; identity, when present, comes from the caller's
+# own JWT and is checked inside the function.
+[functions.create-booking]
+verify_jwt = false
+
+[functions.booking-actions]
+verify_jwt = false
