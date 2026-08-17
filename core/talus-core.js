@@ -282,6 +282,80 @@
       });
   }
 
+
+  /* ============================================================
+     ART — moved here from data.js so the embedded widget can draw
+     machine cards too. Placeholder until real photos land (#14):
+     machines.photos wins when it is populated.
+     ============================================================ */
+function hashCode(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 15; h = Math.imul(h, 2246822507);
+  h ^= h >>> 13; h = Math.imul(h, 3266489909);
+  return Math.abs(h ^ (h >>> 16));
+}
+
+const ART_THEMES = {
+  utv:  { bands: ['#5C847C', '#C0553C', '#FFB033', '#CCC399'], skies: ['#FFF4D8', '#F6EBD3', '#FDEFCB'], ridge: '#3F5F58' },
+  atv:  { bands: ['#C0553C', '#FFB033', '#CCC399', '#5C847C'], skies: ['#FFEFC2', '#FBE7CF'],            ridge: '#8E3A25' },
+  snow: { bands: ['#8FB3AC', '#5C847C', '#CCC399', '#FFB033'], skies: ['#EFF6F4', '#E7F0EE'],            ridge: '#2C4741' },
+  ski:  { bands: ['#FFB033', '#5C847C', '#C0553C', '#CCC399'], skies: ['#E4EDEA', '#DFEAE9'],            ridge: '#3F5F58' }
+};
+
+let artUid = 0;
+
+function artSVG(kind, seed) {
+  const t = ART_THEMES[kind] || ART_THEMES.utv;
+  const s = hashCode(String(seed || kind));
+  const uid = 'a' + (artUid++);
+  const sky = t.skies[s % t.skies.length];
+  const rot = s % t.bands.length;   // rotate band order so same-category cards differ
+
+  // sunburst: stacked bars clipped to a circle — the logo motif
+  let bands = '';
+  for (let i = 0; i < 9; i++) {
+    bands += `<rect x="0" y="${26 + i * 7.2}" width="200" height="5.4" fill="${t.bands[(i + rot) % t.bands.length]}"/>`;
+  }
+
+  // foreground differs by category so a grid of cards doesn't read as one shape
+  let fg;
+  if (kind === 'ski') {
+    // water: three stacked wave crests
+    const w = (y, amp, op) =>
+      `<path d="M0,${y} q25,${-amp} 50,0 t50,0 t50,0 t50,0 L200,125 L0,125 Z" fill="${t.ridge}" opacity="${op}"/>`;
+    fg = w(96, 12, '.35') + w(106, 9, '.6') + w(116, 7, '1');
+  } else {
+    const p1 = 22 + (s % 32), p2 = 84 + ((s >> 5) % 38), p3 = 142 + ((s >> 11) % 30);
+    const back = `M0,125 L34,98 L72,118 L116,94 L162,120 L200,102 L200,125 Z`;
+    const front = `M0,120 L${p1},68 L${p1 + 21},95 L${p2},50 L${p2 + 25},91 L${p3},72 L200,116 L200,125 L0,125 Z`;
+    fg = `<path d="${back}" fill="${t.ridge}" opacity=".45"/><path d="${front}" fill="${t.ridge}"/>`;
+
+    if (kind === 'snow') {
+      // falling snow
+      let flakes = '';
+      for (let i = 0; i < 16; i++) {
+        const x = ((s >> i) % 197) + 2, y = 8 + (((s * (i + 3)) >> 4) % 74);
+        flakes += `<circle cx="${x}" cy="${y}" r="${i % 3 === 0 ? 1.9 : 1.2}" fill="#fff" opacity=".75"/>`;
+      }
+      fg = flakes + fg;
+    } else {
+      // dust trail carving across the foreground
+      fg += `<path d="M-4,122 C40,112 58,120 96,110 S166,104 204,96"
+                   fill="none" stroke="${sky}" stroke-width="4.5" stroke-linecap="round"
+                   ${kind === 'atv' ? 'stroke-dasharray="9 7"' : ''} opacity=".85"/>`;
+    }
+  }
+
+  return `
+<svg viewBox="0 0 200 125" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${kind} illustration" xmlns="http://www.w3.org/2000/svg">
+  <defs><clipPath id="${uid}"><circle cx="100" cy="90" r="64"/></clipPath></defs>
+  <rect width="200" height="125" fill="${sky}"/>
+  <g clip-path="url(#${uid})">${bands}</g>
+  ${fg}
+</svg>`;
+}
+
   global.TalusCore = {
     init: init,
     // data
@@ -298,8 +372,15 @@
     // pricing
     quote: quote,
     ADDONS: ADDONS,
+    // art
+    artSVG: artSVG, hashCode: hashCode,
     // helpers
     iso: iso, fromISO: fromISO, addDays: addDays, eachDay: eachDay,
     fmtDate: fmtDate, fmtRange: fmtRange, money: money, money0: money0
   };
+
+  // app.js and admin.js call these unqualified; keep that working while
+  // they migrate onto the namespace.
+  global.artSVG = artSVG;
+  global.hashCode = hashCode;
 })(typeof window !== 'undefined' ? window : this);

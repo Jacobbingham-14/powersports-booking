@@ -396,5 +396,10 @@
     }
   }
 
-  global.TalusCheckout = { open: open, WAIVER: WAIVER, WAIVER_VERSION: WAIVER_VERSION };
+  global.TalusCheckout = {
+    open: open,
+    WAIVER: WAIVER, WAIVER_VERSION: WAIVER_VERSION,
+    // shared so the widget shell can wear the same design system
+    designSystem: designSystem, brandVars: brandVars, escape: esc
+  };
 })(typeof window !== 'undefined' ? window : this);

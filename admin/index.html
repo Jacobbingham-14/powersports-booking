@@ -65,7 +65,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<!-- shared mock data + helpers from the customer app: MACHINES, money(), fmtDate(), isoOffset() -->
+<!-- core first: it owns artSVG and the pricing/date helpers data.js used to duplicate -->
+<script src="../core/talus-config.js"></script>
+<script src="../core/talus-core.js"></script>
 <script src="../data.js"></script>
 <script src="admin-data.js"></script>
 <script src="admin.js"></script>
