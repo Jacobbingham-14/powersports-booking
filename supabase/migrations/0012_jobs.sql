@@ -111,9 +111,19 @@ select app.enforce_privileges();
 -- Guarded so the same migration applies to a bare Postgres in CI.
 -- If pg_cron is absent the jobs simply are not scheduled, and the
 -- Edge Function endpoints remain the way to run them.
+-- Scheduling is an optimisation, not a correctness requirement: both
+-- jobs are idempotent SQL functions that any scheduler can drive. So
+-- a database that cannot install or schedule pg_cron must not fail
+-- the migration — it must say so and carry on, with the Edge Function
+-- endpoints as the fallback.
 do $$
 begin
-  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+  if not exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    raise notice 'pg_cron unavailable — drive run_expiry_job() externally (docs/OPERATIONS.md)';
+    return;
+  end if;
+
+  begin
     execute 'create extension if not exists pg_cron';
 
     perform cron.unschedule(jobname)
@@ -129,7 +139,9 @@ begin
       'notification-maintenance',
       '*/5 * * * *',
       $cron$ select public.run_notification_maintenance() $cron$);
-  else
-    raise notice 'pg_cron not available: schedule run_expiry_job() externally (see docs/OPERATIONS.md)';
-  end if;
+
+    raise notice 'pg_cron: expiry and outbox maintenance scheduled';
+  exception when others then
+    raise notice 'pg_cron present but could not be scheduled (%). Drive the jobs externally — see docs/OPERATIONS.md', sqlerrm;
+  end;
 end $$;

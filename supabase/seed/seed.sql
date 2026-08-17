@@ -18,6 +18,19 @@ set client_min_messages = warning;
 -- ── auth users ───────────────────────────────────────────────
 -- Supabase's auth.users has more columns than the local test shim.
 -- Fill what exists, so the same file seeds both.
+--
+-- DEMO CREDENTIALS. All four sign in with the password
+-- `seed-password`. The addresses are on the reserved .test TLD, so
+-- no mail can ever be delivered to them and no real inbox can be
+-- surprised — which also means the emailed-code sign-in will not
+-- work for these accounts. Use the password.
+--
+--   owner@adventourage.test    owner    — everything
+--   manager@adventourage.test  manager  — rates, fleet state, damage captures
+--   counter@adventourage.test  staff    — the counter: check in, return, block
+--   rider@example.test         customer — no staff membership; sees nothing
+--
+-- NEVER run this file against a production project.
 do $$
 declare
   v_users jsonb := '[

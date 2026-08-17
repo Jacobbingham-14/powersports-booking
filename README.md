@@ -25,7 +25,7 @@ the standard build). Docker is not required.
 ```bash
 npm install
 npm run db:setup          # apply every migration, then seed
-npm test                  # 96 tests against that database
+npm test                  # 103 tests against that database
 ```
 
 `scripts/db.sh` applies `supabase/local/00_platform_shim.sql` — a stand-in for the
@@ -34,13 +34,27 @@ provides — and then every file in `supabase/migrations/` in filename order. Th
 tests therefore exercise the *same* SQL a deploy applies, including every RLS
 policy.
 
+To click through the customer site and the embed widget with no cloud account,
+no Stripe keys and no Docker:
+
 ```bash
-npm run site:dev          # http://localhost:8080
+npm run dev               # http://localhost:8080
+```
+
+That serves `apps/site` and starts `scripts/dev-backend.mjs`, a local stand-in
+for PostgREST and the Edge Functions. It does no business logic of its own —
+reads hit the same `catalog_*` views, writes hit the same `svc_*` functions —
+so bookings really land, prices really come from the database, and the
+exclusion constraint really refuses a double-booking. It does **not** enforce
+RLS, so it proves nothing about the security boundary; `npm test` does that.
+
+The operator app needs a real Supabase project (it uses Supabase auth):
+
+```bash
 npm run operator:dev      # http://localhost:3000
 ```
 
-Point `apps/site/core/config.js` and `apps/operator/.env` at a Supabase project
-first — see [docs/OPERATIONS.md](docs/OPERATIONS.md).
+**[docs/DEMO.md](docs/DEMO.md) has both setups and a six-minute walkthrough.**
 
 ---
 
@@ -101,7 +115,7 @@ complete list of mutations any server can perform is the `svc_*` functions in
 
 ## What the tests actually test
 
-96 tests, all against real Postgres.
+103 tests, all against real Postgres.
 
 - **`concurrency.test.mjs`** — two connections, forced interleaving. Two
   customers booking the same machine-slot; a maintenance block racing a
@@ -119,6 +133,10 @@ complete list of mutations any server can perform is the `svc_*` functions in
   `authenticated`.
 - **`pricing.test.mjs`** — cents, basis points, and the server rejecting a
   client total that is wrong by one.
+- **`pricing-parity.test.mjs`** — loads the shipped `apps/site/core/core.js`
+  and asserts the browser's price mirror agrees with the SQL authority line by
+  line across 100+ combinations. Drift here is the failure this whole design is
+  arranged to prevent.
 
 ---
 
@@ -151,6 +169,8 @@ hand — which is what it actually is.
 
 ## Documents
 
+- [docs/DEMO.md](docs/DEMO.md) — how to run it in front of somebody, and what
+  to point at while you do
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit, and why the
   occupancy table is shaped the way it is
 - [docs/DECISIONS.md](docs/DECISIONS.md) — the open business decisions, where

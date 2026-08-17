@@ -16,3 +16,28 @@ window.SITE_CONFIG = {
   key: 'YOUR-PUBLISHABLE-KEY',
   tenant: 'adventourage'
 };
+
+/* Local development convenience.
+
+   When this file is served from localhost and has not been pointed at
+   a real project yet, fall back to scripts/dev-backend.mjs so the site
+   runs against a local Postgres with nothing else to set up.
+
+   Deliberately narrow: it triggers only on a loopback host AND an
+   unedited placeholder, so a deployed site can never silently talk to
+   somebody's laptop. Once a real URL is filled in above, this does
+   nothing at all. */
+(function (config) {
+  var loopback = ['localhost', '127.0.0.1', '::1', '[::1]'];
+  var isLocal = typeof location !== 'undefined' && loopback.indexOf(location.hostname) > -1;
+  var unconfigured = config.url.indexOf('YOUR-PROJECT') > -1;
+
+  if (isLocal && unconfigured) {
+    config.url = 'http://127.0.0.1:54321';
+    config.key = 'dev-backend';
+    if (window.console) {
+      console.info('[booking] using the local dev backend on :54321 — ' +
+        'no auth, no RLS, no Stripe. See scripts/dev-backend.mjs.');
+    }
+  }
+})(window.SITE_CONFIG);

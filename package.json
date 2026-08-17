@@ -17,7 +17,11 @@
     "operator:dev": "npm --prefix apps/operator run dev",
     "operator:build": "npm --prefix apps/operator run build",
     "check:secrets": "node scripts/check-client-secrets.mjs",
-    "check": "node scripts/check-client-secrets.mjs && node --test \"tests/**/*.test.mjs\""
+    "check": "node scripts/check-client-secrets.mjs && node --test \"tests/**/*.test.mjs\"",
+    "dev": "node scripts/dev-backend.mjs & node scripts/serve-site.mjs",
+    "dev:api": "node scripts/dev-backend.mjs",
+    "db:push": "scripts/db.sh push",
+    "db:seed-remote": "scripts/db.sh seed-remote"
   },
   "devDependencies": {
     "pg": "^8.13.1"
