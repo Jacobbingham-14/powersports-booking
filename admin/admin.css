@@ -12,6 +12,19 @@
   --nav-w: 208px;
   --feed-w: 316px;
   --hdr-h: 54px;
+
+  /* ── map overlay palette ──────────────────────────────────
+     Pins and zone labels sit on satellite imagery in BOTH themes, so
+     they cannot ride the themed --ok/--warn/--crit ramp: light mode
+     darkens those hues until a machine disappears into the terrain.
+     Same brand hues, pinned bright, and lifted enough to clear the
+     busiest imagery. --map-chip is the scrim every overlay label sits
+     on so text never has to compete with whatever is underneath. */
+  --map-ok:   #5CE0A0;
+  --map-warn: #FFC24D;
+  --map-crit: #FF6B45;
+  --map-idle: #D7E2DC;
+  --map-chip: rgba(10,16,15,.82);
 }
 
 /* ── DARK (default) ──────────────────────────────────────────
@@ -171,62 +184,107 @@ body { background: var(--paper); overflow: hidden; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
 :root[data-theme="dark"] .maplibregl-ctrl-group button span { filter: invert(1); }
 
-/* HTML markers — the SVG .vpin { display: flex; align-items: center; gap: 6px; cursor: pointer; transform: translate(-7px, 0); }
+/* ── vehicle pins ──────────────────────────────────────────────
+   HTML markers rather than a symbol layer, because a keyless raster
+   style has no glyph endpoint. Status is carried on `color` and the
+   dot fills itself with currentColor, so one declaration per state
+   tints the fill, the halo and the breach pulse together.
+   Every pin gets a white ring: imagery is high-contrast and unevenly
+   lit, and a bare colored dot vanishes over pale gravel or snow.
+   The centering offset is a margin, not a transform — MapLibre owns
+   this element's inline transform and overwrites anything set here. */
+.vpin { display: flex; align-items: center; gap: 7px; cursor: pointer; margin-left: -9px; }
 .vpin__dot {
-  width: 15px; height: 15px; border-radius: 50%; flex: none; position: relative;
-  border: 2px solid var(--map-void); box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 2px 6px rgba(0,0,0,.6);
+  width: 18px; height: 18px; border-radius: 50%; flex: none; position: relative;
+  background: currentColor; border: 2px solid rgba(6,11,10,.92);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 8px rgba(0,0,0,.75);
 }
+/* soft colored bloom so the eye catches a machine before it reads the label */
+.vpin__dot::before {
+  content: ""; position: absolute; inset: -8px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, currentColor 0%, transparent 70%); opacity: .45;
+}
+/* unit id stays white for legibility; the chip border carries status */
 .vpin__id {
-  font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: .05em;
-  color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap;
+  font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  color: #fff; white-space: nowrap; padding: 3px 7px; border-radius: 5px;
+  background: var(--map-chip); border: 1px solid var(--map-idle);
+  box-shadow: 0 1px 5px rgba(0,0,0,.6);
 }
-.vpin--ok   .vpin__dot { background: var(--ok); }
-.vpin--warn .vpin__dot { background: var(--warn); }
-.vpin--crit .vpin__dot { background: var(--crit); }
-.vpin--idle .vpin__dot { background: var(--muted); }
-.vpin--sel  .vpin__dot { box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0,0,0,.7); }
+.vpin--ok   .vpin__dot { color: var(--map-ok); }
+.vpin--warn .vpin__dot { color: var(--map-warn); }
+.vpin--crit .vpin__dot { color: var(--map-crit); }
+.vpin--idle .vpin__dot { color: var(--map-idle); }
+.vpin--ok   .vpin__id { border-color: var(--map-ok); }
+.vpin--warn .vpin__id { border-color: var(--map-warn); }
+.vpin--crit .vpin__id { border-color: var(--map-crit); }
+.vpin--idle .vpin__id { border-color: var(--map-idle); }
+
+.vpin--sel .vpin__dot {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 7px rgba(255,255,255,.3), 0 3px 10px rgba(0,0,0,.8);
+}
+.vpin--sel .vpin__id { background: #fff; color: #10201C; border-color: #fff; }
+
 .vpin--crit .vpin__dot::after {
-  content: ""; position: absolute; inset: -4px; border-radius: 50%;
-  border: 2px solid var(--crit); animation: pinPulse 1.4s ease-out infinite;
+  content: ""; position: absolute; inset: -5px; border-radius: 50%;
+  border: 2px solid currentColor; animation: pinPulse 1.4s ease-out infinite;
 }
 @keyframes pinPulse {
   0%   { transform: scale(.7); opacity: .9; }
-  100% { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
 }
 .vpin__head {
-  width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
-  border-bottom: 7px solid #fff; position: absolute; left: 3.5px; top: -9px; transform-origin: 50% 16px;
+  width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-bottom: 8px solid #fff; position: absolute; left: 4px; top: -11px;
+  transform-origin: 50% 20px; filter: drop-shadow(0 0 2px rgba(0,0,0,.9));
 }
 
+/* ── zone labels ───────────────────────────────────────────────
+   Colored text alone loses to satellite imagery no matter how much
+   text-shadow you pile on, so each label is a chip: dark scrim for
+   legibility, border in the zone color for the status read. */
 .geolabel {
-  font-family: var(--font-ui); font-size: 10px; font-weight: 600; letter-spacing: .14em;
+  font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: .1em;
   text-transform: uppercase; white-space: nowrap; pointer-events: none;
-  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--map-chip); border: 1px solid currentColor;
+  box-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
-.geolabel--allowed { color: var(--ok); }
-.geolabel--nowake  { color: var(--warn); }
-.geolabel--oob     { color: var(--crit); }
+.geolabel--allowed { color: var(--map-ok); }
+.geolabel--nowake  { color: var(--map-warn); }
+.geolabel--oob     { color: var(--map-crit); }
 
-.maptoggle { position: absolute; left: 14px; bottom: 26px; display: flex; gap: 6px; z-index: 5; }
+/* ── map controls ──────────────────────────────────────────────
+   Basemap picker is a segmented control rather than a cycling button:
+   a dispatcher should see which imagery is live without clicking to
+   find out. Utility toggles cluster separately so the map-type choice
+   reads as one thing. */
+.maptoggle {
+  position: absolute; left: 14px; bottom: 30px; z-index: 5;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  max-width: calc(100% - 28px);
+}
+.maptoggle__grp {
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: var(--overlay-bg); border: 1px solid var(--line-strong);
+  border-radius: var(--r); box-shadow: var(--shadow-2);
+}
+.maptoggle__lbl {
+  font-family: var(--font-ui); font-size: 9px; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--muted); padding: 0 8px 0 6px; flex: none;
+}
 .maptoggle button {
   font-family: var(--font-ui); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
-  padding: 7px 12px; border-radius: var(--r); cursor: pointer;
-  background: var(--overlay-bg); border: 1px solid var(--line); color: var(--ink-2);
+  padding: 7px 12px; border-radius: calc(var(--r) - 3px); cursor: pointer;
+  background: transparent; border: 1px solid transparent; color: var(--ink-2);
 }
-.maptoggle button[aria-pressed="true"] { background: var(--amber); color: #2A1C04; border-color: var(--amber); }
-.maptoggle__sep { width: 1px; background: var(--line-strong); margin: 4px 4px; }
+.maptoggle button:hover { background: var(--surface-3); color: var(--ink); }
+.maptoggle button[aria-pressed="true"] {
+  background: var(--amber); border-color: var(--amber); color: #2A1C04; font-weight: 700;
+}
 /* topo tiles are already pale and flat — the imagery scrim just muddies them */
 .map--topo .maplibregl-canvas { filter: saturate(.9) brightness(.94) contrast(1.02); }
 .map--topo.map--plain .maplibregl-canvas { filter: none; }
-
-  font-family: var(--font-ui); font-size: 8px; letter-spacing: .16em;
-  text-transform: uppercase; fill: currentColor; opacity: .75;
-}
-
-  font-family: var(--font-ui); font-size: 8.5px; font-weight: 600; letter-spacing: .06em;
-  fill: var(--ink); paint-order: stroke; stroke: #0C1211; stroke-width: 3px;
-}
-}
 
 .maphud {
   position: absolute; left: 14px; top: 14px; display: grid; gap: 8px;

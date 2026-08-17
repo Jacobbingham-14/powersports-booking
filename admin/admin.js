@@ -70,20 +70,26 @@ function viewDispatch() {
         <div class="maphud">
           <div class="panel">
             <span class="eyebrow">Status</span>
+            <!-- swatches use the map palette, not the themed ramp, so the
+                 legend matches the pins it is explaining -->
             <div class="maplegend mt-s">
-              <span><i style="background:var(--ok)"></i> Nominal</span>
-              <span><i style="background:var(--warn)"></i> Low fuel / warning</span>
-              <span><i style="background:var(--crit)"></i> Breach / mechanical</span>
-              <span><i style="background:var(--muted)"></i> Idle in yard</span>
+              <span><i style="background:var(--map-ok)"></i> Nominal</span>
+              <span><i style="background:var(--map-warn)"></i> Low fuel / warning</span>
+              <span><i style="background:var(--map-crit)"></i> Breach / mechanical</span>
+              <span><i style="background:var(--map-idle)"></i> Idle in yard</span>
             </div>
           </div>
         </div>
         <div class="mapstats" id="mapStats"></div>
-        <div class="maptoggle" role="group" aria-label="Basemap">
-          ${BASEMAPS.map(b => `<button type="button" data-base="${b.id}" aria-pressed="${b.id === activeBase}">${b.label}</button>`).join('')}
-          <span class="maptoggle__sep"></span>
-          <button type="button" id="mapDim" aria-pressed="true">Glare guard</button>
-          <button type="button" id="mapFit">Fit fleet</button>
+        <div class="maptoggle">
+          <div class="maptoggle__grp" role="group" aria-label="Map type">
+            <span class="maptoggle__lbl" aria-hidden="true">Map type</span>
+            ${BASEMAPS.map(b => `<button type="button" data-base="${b.id}" aria-pressed="${b.id === activeBase}">${b.label}</button>`).join('')}
+          </div>
+          <div class="maptoggle__grp" role="group" aria-label="Map tools">
+            <button type="button" id="mapDim" aria-pressed="true">Glare guard</button>
+            <button type="button" id="mapFit">Fit fleet</button>
+          </div>
         </div>
         <aside class="tel" id="tel" aria-label="Vehicle telemetry"></aside>
       </div>
@@ -173,10 +179,14 @@ function setBasemap(id) {
   if (m) m.classList.toggle('map--topo', id === 'topo');
 }
 
+/* Zone colors are the map-overlay palette from admin.css, hardcoded here
+   because MapLibre paint properties cannot read CSS custom properties.
+   Keep these in sync with --map-ok / --map-warn / --map-crit. */
 const FENCE_PAINT = {
-  allowed: { fill: '#7FC3A2', line: '#7FC3A2' },
-  nowake:  { fill: '#FFB033', line: '#FFB033' },
-  oob:     { fill: '#F0754E', line: '#F0754E' }
+  allowed: { fill: '#5CE0A0', line: '#5CE0A0', fillOpacity: 0.10 },
+  nowake:  { fill: '#FFC24D', line: '#FFC24D', fillOpacity: 0.12 },
+  // out of bounds is the one a dispatcher must never miss — weight it heaviest
+  oob:     { fill: '#FF6B45', line: '#FF6B45', fillOpacity: 0.18 }
 };
 
 let map = null, mapReady = false, pins = {};
@@ -217,12 +227,12 @@ function drawMap() {
       map.addLayer({
         id: 'fence-fill-' + kind, type: 'fill', source: 'fences',
         filter: ['==', ['get', 'kind'], kind],
-        paint: { 'fill-color': c.fill, 'fill-opacity': 0.1 }
+        paint: { 'fill-color': c.fill, 'fill-opacity': c.fillOpacity }
       });
       map.addLayer({
         id: 'fence-line-' + kind, type: 'line', source: 'fences',
         filter: ['==', ['get', 'kind'], kind],
-        paint: { 'line-color': c.line, 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': 0.95 }
+        paint: { 'line-color': c.line, 'line-width': 2.6, 'line-dasharray': [3, 2], 'line-opacity': 1 }
       });
     });
 
@@ -279,7 +289,12 @@ function updatePins() {
     }
 
     pin.marker.setLngLat([v.t.lon, v.t.lat]);
-    pin.el.className = 'vpin vpin--' + st + (selectedVeh === v.id ? ' vpin--sel' : '');
+    // classList, never `className =` — MapLibre puts its own .maplibregl-marker
+    // class on this element and that class is what positions it. Replacing the
+    // whole string drops it and the pin falls out of the map's coordinate space.
+    pin.el.classList.remove('vpin--ok', 'vpin--warn', 'vpin--crit', 'vpin--idle');
+    pin.el.classList.add('vpin--' + st);
+    pin.el.classList.toggle('vpin--sel', selectedVeh === v.id);
     const head = pin.el.querySelector('.vpin__head');
     if (head) {
       head.style.display = v.state === 'active' ? '' : 'none';
