@@ -82,5 +82,11 @@
 <script src="core/core.js"></script>
 <script src="core/checkout.js"></script>
 <script src="app.js"></script>
+
+<!-- Dev only: a corner control for switching between the customer
+     site, the widget and the counter app. Renders nothing unless the
+     page is served from a loopback host, so it never reaches an
+     operator's real domain. -->
+<script src="dev/view-switcher.js" defer></script>
 </body>
 </html>

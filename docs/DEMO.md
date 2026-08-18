@@ -31,8 +31,19 @@ Three surfaces:
 | **http://localhost:8080/demo/adventourage.html** | the widget, embedded in a partner's site with deliberately awful styles, to show the Shadow DOM isolation holding |
 | **http://localhost:3000** | the operator app |
 
-Sign in to the operator app with `counter@adventourage.test` /
-`seed-password` (or `manager@` / `owner@` for the role-gated actions).
+**Signing in to the counter app:** the login screen lists the three seeded
+staff as one-click buttons — Owner, Manager, Counter. Or type
+`counter@adventourage.test` with the password `seed-password`. Those buttons
+appear only when the app points at the local dev backend; against a real
+project the screen is just email and password.
+
+Sign in as **Counter** for the normal flow, and as **Manager** to see the
+role gates open up (rates, fleet state, capturing a deposit for damage).
+
+**Switching between the three:** there is a small `Dev · Customer · Widget ·
+Counter` control in the bottom-right corner of every surface. It renders only
+on a loopback host, so it can never appear on an operator's real domain — a
+customer must never be offered a link to the counter app.
 
 `npm run dev` starts a static file server for `apps/site` plus
 `scripts/dev-backend.mjs`, which stands in for PostgREST, Supabase Auth and
@@ -246,7 +257,7 @@ suite forces that interleaving rather than hoping for it.*
 
 ### 6. The counter (2 min)
 
-Operator app → **Today**. Pickups, returns, anything overdue, and per booking:
+Use the corner switcher to jump to **Counter**, then **Today**. Pickups, returns, anything overdue, and per booking:
 paid or owing, waiver signed or not, deposit held.
 
 Open the booking you just made. Then, to show the same constraint from the
@@ -311,5 +322,9 @@ demos correctly today.
   not after someone else's.
 - **`.test` staff emails cannot receive a code.** Use the password. The dev
   backend refuses the code flow outright and says why.
-- **The dev backend has no auth and no RLS.** Don't use screenshots of it to
-  claim anything about the security model; use `npm test` for that.
+- **The dev backend is a convenience, not evidence.** It runs the real SQL and
+  really enforces RLS, but it is not PostgREST and not GoTrue. For claims about
+  the security model, use `npm test`.
+- **The corner switcher and the one-click logins are dev-only** and disappear
+  against a real project. If you are screen-sharing a real deployment and
+  wondering where they went, that is why.

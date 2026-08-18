@@ -117,7 +117,9 @@ h1,h2,h3,h4,p { margin: 0; }
 @media (max-width: 860px) {
   .utilbar__tag { display: none; }
   .hdr__nav-wide, .hide-sm { display: none; }
-  .hdr__nav { gap: 0; font-size: 12px; }
+  /* Was gap:0 when the only surviving item at this width was MY
+     BOOKINGS. There are two now, so they need air between them. */
+  .hdr__nav { gap: 14px; font-size: 12px; }
   .hdr__in { gap: 12px; }
   .brand__word { font-size: 21px; }
 }

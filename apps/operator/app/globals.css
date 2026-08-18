@@ -229,3 +229,39 @@ table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .meter i { display: block; height: 100%; background: var(--sage); }
 
 .empty { text-align: center; padding: 34px 16px; color: var(--muted); }
+
+/* ── dev view switcher ───────────────────────────────────────
+   Rendered only against a loopback backend; see
+   components/DevSwitcher.tsx. Sits above the bottom nav on a phone
+   so it never covers a counter action. */
+.devsw {
+  position: fixed; right: 14px; bottom: 68px; z-index: 90;
+  display: flex; align-items: center; gap: 2px;
+  padding: 4px; border-radius: 100px;
+  background: rgba(26, 32, 30, .93);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .32);
+  backdrop-filter: blur(6px);
+  font-family: ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+.devsw__tag {
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .42); padding: 0 7px 0 9px;
+}
+.devsw__where {
+  font-size: 10px; color: rgba(255, 255, 255, .38);
+  padding: 0 10px 0 4px; font-variant-numeric: tabular-nums;
+}
+.devsw a {
+  display: block; padding: 6px 12px; border-radius: 100px;
+  font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .72);
+  white-space: nowrap; text-transform: none; letter-spacing: 0;
+}
+.devsw a:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.devsw a.on { background: var(--amber); color: #3A2705; }
+
+@media (min-width: 760px) { .devsw { bottom: 14px; } }
+@media (max-width: 520px) {
+  .devsw { right: 8px; }
+  .devsw__tag, .devsw__where { display: none; }
+  .devsw a { padding: 6px 10px; font-size: 12px; }
+}

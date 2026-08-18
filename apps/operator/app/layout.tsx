@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { DevSwitcher } from '@/components/DevSwitcher';
 
 export const metadata: Metadata = {
   title: 'Counter',
@@ -26,7 +27,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <DevSwitcher />
+      </body>
     </html>
   );
 }

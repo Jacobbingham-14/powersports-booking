@@ -50,7 +50,11 @@ exclusion constraint really refuses a double-booking, and **RLS is enforced
 per request** exactly as PostgREST does it. It is still a convenience rather
 than evidence: `npm test` is what speaks to the security boundary.
 
-Sign in to the operator app as `counter@adventourage.test` / `seed-password`.
+The counter app's login screen offers the three seeded staff as one-click
+buttons (or use `counter@adventourage.test` / `seed-password`), and every
+surface carries a small `Customer · Widget · Counter` switcher in the corner.
+Both are dev-only — they render only on a loopback host, so neither can reach
+an operator's real domain.
 
 **[docs/DEMO.md](docs/DEMO.md) has both setups and a six-minute walkthrough.**
 

@@ -23,6 +23,18 @@ import { createBrowserClient } from '@supabase/ssr';
 
 type Mode = 'password' | 'code';
 
+// The seeded staff, offered as one click each when this deployment
+// points at the local dev backend. Their addresses are on the
+// reserved .test TLD so no code can ever be emailed to them — without
+// this, signing in locally means knowing the password from the seed
+// file. Renders nothing against a real project.
+const DEMO_STAFF = [
+  { email: 'owner@adventourage.test', role: 'Owner', can: 'everything' },
+  { email: 'manager@adventourage.test', role: 'Manager', can: 'rates, fleet, damage' },
+  { email: 'counter@adventourage.test', role: 'Counter', can: 'check in, return, block' },
+];
+const DEMO_PASSWORD = 'seed-password';
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('password');
@@ -37,6 +49,23 @@ export default function LoginPage() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
   );
+
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/
+    .test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
+
+  async function signInAs(demoEmail: string) {
+    setBusy(true);
+    setError('');
+    const { error } = await supabase.auth.signInWithPassword({
+      email: demoEmail, password: DEMO_PASSWORD,
+    });
+    setBusy(false);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    done();
+  }
 
   function done() {
     router.push('/');
@@ -176,6 +205,30 @@ export default function LoginPage() {
 
         {error && <p className="result result--bad">{error}</p>}
       </div>
+
+      {isLocal && (
+        <div className="card card--pad mt-m">
+          <span className="eyebrow">Demo accounts</span>
+          <p className="small mt-s">
+            Seeded staff, one click each. Roles differ — try the same booking as
+            Counter and as Manager to see the gates.
+          </p>
+          <div className="stack mt-s">
+            {DEMO_STAFF.map((person) => (
+              <button
+                key={person.email}
+                className="btn btn--ghost"
+                disabled={busy}
+                onClick={() => signInAs(person.email)}
+                style={{ justifyContent: 'space-between', textAlign: 'left' }}
+              >
+                <span>{person.role}</span>
+                <span className="small" style={{ textTransform: 'none' }}>{person.can}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="small mt-m">
         No account? An owner or manager adds staff — accounts are not self-serve.
