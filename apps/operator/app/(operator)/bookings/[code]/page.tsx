@@ -16,7 +16,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { requireStaff, can } from '@/lib/staff';
 import { serviceClient, userClient } from '@/lib/supabase';
-import { day, dayRange, instant, money, STATUS_LABEL } from '@/lib/format';
+import { ageToday, birthDate, day, dayRange, instant, money, STATUS_LABEL } from '@/lib/format';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import {
   authorizeDeposit, cancelBooking, checkIn, closeBooking, markNoShow,
@@ -132,7 +132,10 @@ export default async function BookingPage({ params }: { params: Promise<{ code: 
             {(riders ?? []).map((r) => (
               <li key={r.id}>
                 {r.full_name}
-                <span className="small"> · born {day(r.date_of_birth, staff.timezone)}</span>
+                <span className="small">
+                  {' · born '}{birthDate(r.date_of_birth, staff.timezone)}
+                  {' · '}{ageToday(r.date_of_birth, staff.timezone)} yrs
+                </span>
                 {r.is_primary && <span className="chip chip--quiet" style={{ marginLeft: 6 }}>signer</span>}
               </li>
             ))}

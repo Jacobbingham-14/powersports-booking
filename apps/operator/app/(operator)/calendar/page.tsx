@@ -46,7 +46,11 @@ export default async function CalendarPage({
   // "Today" is the tenant's, taken from the database rather than
   // from whatever clock this server happens to run on.
   const { data: todayRow } = await supabase.from('op_today').select('tenant_today').limit(1);
-  const anchor = params.from ?? todayRow?.[0]?.tenant_today ?? new Date().toISOString().slice(0, 10);
+  // slice(0,10) rather than trusting the shape: a date column should
+  // arrive as YYYY-MM-DD, and a calendar that throws because one
+  // arrived as a full instant is a bad way to find that out.
+  const anchor = (params.from ?? todayRow?.[0]?.tenant_today ??
+    new Date().toISOString()).slice(0, 10);
 
   const days: string[] = [];
   for (let i = 0; i < SPAN_DAYS; i++) {

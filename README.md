@@ -34,25 +34,23 @@ provides — and then every file in `supabase/migrations/` in filename order. Th
 tests therefore exercise the *same* SQL a deploy applies, including every RLS
 policy.
 
-To click through the customer site and the embed widget with no cloud account,
-no Stripe keys and no Docker:
+To click through all three surfaces with no cloud account, no Stripe keys and
+no Docker:
 
 ```bash
-npm run dev               # http://localhost:8080
+npm run dev               # customer site + widget → http://localhost:8080
+npm run operator:dev      # the counter app        → http://localhost:3000
 ```
 
-That serves `apps/site` and starts `scripts/dev-backend.mjs`, a local stand-in
-for PostgREST and the Edge Functions. It does no business logic of its own —
-reads hit the same `catalog_*` views, writes hit the same `svc_*` functions —
-so bookings really land, prices really come from the database, and the
-exclusion constraint really refuses a double-booking. It does **not** enforce
-RLS, so it proves nothing about the security boundary; `npm test` does that.
+Both are served by `scripts/dev-backend.mjs`, a local stand-in for PostgREST,
+Supabase Auth and the Edge Functions. It does no business logic of its own —
+reads hit the same `catalog_*` and `op_*` views, writes hit the same `svc_*`
+functions — so bookings really land, prices really come from the database, the
+exclusion constraint really refuses a double-booking, and **RLS is enforced
+per request** exactly as PostgREST does it. It is still a convenience rather
+than evidence: `npm test` is what speaks to the security boundary.
 
-The operator app needs a real Supabase project (it uses Supabase auth):
-
-```bash
-npm run operator:dev      # http://localhost:3000
-```
+Sign in to the operator app as `counter@adventourage.test` / `seed-password`.
 
 **[docs/DEMO.md](docs/DEMO.md) has both setups and a six-minute walkthrough.**
 

@@ -248,6 +248,7 @@ declare
   v_booking  uuid;
   v_item     record;
   v_customer uuid;
+  v_offset   integer;
 
 begin
   if exists (select 1 from bookings where tenant_id = v_tenant) then
@@ -387,6 +388,90 @@ begin
   v_booking := (v_res ->> 'booking_id')::uuid;
   perform app.confirm_booking_payment(
     v_booking, (select total_cents from bookings where id = v_booking), 'pi_seed_family');
+
+  -- ── history ────────────────────────────────────────────────
+  -- Without a trailing season of completed rentals the utilisation
+  -- report reads 0% and tells an owner nothing. This walks each
+  -- machine through a handful of past rentals using the real
+  -- functions — created, paid, inspected, checked out, returned,
+  -- deposit released, closed — so the numbers on the reports screen
+  -- are the product of the same lifecycle everything else uses.
+  --
+  -- Season windows are respected, so snowmobiles contribute nothing
+  -- to a summer window and the report shows that honestly.
+  declare
+  begin
+    for v_item in
+      select m.id, m.code, m.category, m.deposit_cents
+      from machines m
+      where m.tenant_id = v_tenant and m.state = 'in_service'
+      order by m.code
+    loop
+      for v_offset in select unnest(array[-88, -74, -60, -46, -32, -18]) loop
+        continue when not app.in_season(
+          v_tenant, v_item.id, v_item.category, v_today + v_offset);
+        continue when not app.in_season(
+          v_tenant, v_item.id, v_item.category, v_today + v_offset + 2);
+
+        begin
+          v_res := app.create_booking(jsonb_build_object(
+            'tenant_slug', 'adventourage',
+            'source', case when v_offset % 4 = 0 then 'widget' else 'web' end,
+            'client_total_cents', null,
+            'actor', jsonb_build_object('kind', 'staff', 'staff_id', v_counter),
+            'initial_status', 'pending_payment',
+            'rider_count', 1 + (abs(v_offset) % 3),
+            'customer', jsonb_build_object(
+              'full_name', 'Past Guest ' || v_item.code || abs(v_offset),
+              'email', lower(v_item.code) || abs(v_offset) || '@example.test'),
+            'lines', jsonb_build_array(jsonb_build_object(
+              'machine_id', v_item.id,
+              'start_date', v_today + v_offset,
+              'end_date',   v_today + v_offset + 2)),
+            'addons', '[]'::jsonb,
+            'damage_waiver', false,
+            'riders', jsonb_build_array(jsonb_build_object(
+              'full_name', 'Past Guest', 'date_of_birth', '1985-07-19', 'is_primary', true)),
+            'waiver', jsonb_build_object(
+              'document_id', v_doc,
+              'signature_path', 'waiver-signatures/seed/history.png',
+              'signer_name', 'Past Guest')
+          ));
+          v_booking := (v_res ->> 'booking_id')::uuid;
+
+          perform app.confirm_booking_payment(
+            v_booking,
+            (select total_cents from bookings where id = v_booking),
+            'pi_hist_' || v_item.code || abs(v_offset));
+
+          perform app.record_inspection(
+            (select id from booking_items where booking_id = v_booking limit 1),
+            'checkout', '["inspection-photos/seed/h1.jpg"]'::jsonb, v_counter,
+            null, null, 100::smallint);
+          perform app.record_deposit_authorization(
+            v_booking, v_item.deposit_cents,
+            'pi_dep_hist_' || v_item.code || abs(v_offset), v_counter);
+          perform app.check_in_booking(v_booking, v_counter);
+
+          perform app.record_inspection(
+            (select id from booking_items where booking_id = v_booking limit 1),
+            'return', '["inspection-photos/seed/h2.jpg"]'::jsonb, v_counter,
+            null, null, 40::smallint);
+          perform app.return_booking(v_booking, v_counter, false);
+
+          perform app.settle_deposit(v_booking, 'release',
+            (select deposit_held_cents from bookings where id = v_booking),
+            'pi_dep_hist_' || v_item.code || abs(v_offset), v_manager, 'clean return');
+          perform app.close_booking(v_booking, v_counter);
+        exception
+          -- A machine already busy on those dates just gets skipped;
+          -- the constraint is doing its job and the seed is not the
+          -- place to argue with it.
+          when others then null;
+        end;
+      end loop;
+    end loop;
+  end;
 
   -- A draft, assembled at the counter and not yet taken.
   insert into customers (tenant_id, full_name, email, phone)

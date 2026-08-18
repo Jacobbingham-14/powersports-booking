@@ -35,6 +35,31 @@ export function dayRange(start: string | null, end: string | null, timezone: str
   return `${day(start, timezone)} – ${day(end, timezone)}`;
 }
 
+/**
+ * A date of birth. Deliberately NOT day(): the weekday is noise and
+ * the YEAR is the entire point — this is what a counter hand checks
+ * against the category's minimum operator age.
+ */
+export function birthDate(iso: string | null | undefined, timezone: string): string {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: timezone,
+  }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
+}
+
+/** Whole years old today, in the tenant's timezone. */
+export function ageToday(iso: string | null | undefined, timezone: string): number | null {
+  if (!iso) return null;
+  const today = new Date(
+    new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date()),
+  );
+  const born = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  let age = today.getUTCFullYear() - born.getUTCFullYear();
+  const monthDiff = today.getUTCMonth() - born.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getUTCDate() < born.getUTCDate())) age -= 1;
+  return age;
+}
+
 /** A true instant — a payment, a check-in — in the tenant's zone. */
 export function instant(iso: string | null | undefined, timezone: string): string {
   if (!iso) return '—';

@@ -12,3 +12,6 @@ next-env.d.ts
 .env.local
 .env*.local
 supabase/.temp/
+
+# The local demo config in apps/operator/.env.local holds no real
+# secrets, but env files stay out of the repo on principle.

@@ -83,7 +83,15 @@ with (security_invoker = true) as
     b.currency, b.total_cents, b.deposit_cents,
     b.paid_cents, b.refunded_cents, b.deposit_held_cents,
     (b.paid_cents - b.refunded_cents) as net_paid_cents,
-    (b.total_cents - (b.paid_cents - b.refunded_cents)) as balance_cents,
+    -- What the customer still owes. A cancelled or no-show booking
+    -- owes nothing: whatever was captured has either been refunded
+    -- or been forfeited under the policy, and both are settled. The
+    -- naive total-minus-net would show a fully refunded cancellation
+    -- as owing its entire value, in red, forever.
+    (case
+       when b.status in ('cancelled', 'no_show') then 0
+       else b.total_cents - (b.paid_cents - b.refunded_cents)
+     end) as balance_cents,
     b.hold_expires_at, b.confirmed_at, b.checked_out_at, b.returned_at,
     b.cancelled_at, b.cancellation_reason, b.customer_note, b.staff_note,
     b.created_at,

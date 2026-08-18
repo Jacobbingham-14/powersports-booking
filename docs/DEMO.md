@@ -4,10 +4,11 @@ Two ways, depending on how much you want to show.
 
 | | Setup | Shows | Doesn't show |
 |---|---|---|---|
-| **A. Local** | ~2 min, no accounts | Customer site, embed widget, real bookings landing in a real database, every refusal | Operator app, Stripe, email |
-| **B. Supabase project** | ~15 min, free tier | All of it | — |
+| **A. Local** | ~2 min, no accounts | Everything: customer site, embed widget, **and the operator app** — real bookings, real RLS, every refusal | Stripe, email |
+| **B. Supabase project** | ~15 min, free tier | All of it, plus real payments and mail | — |
 
-Start with A to check it runs. Do B before you show anyone who matters.
+A is enough for almost any demo. Do B when you need to take a card or
+send an email in front of somebody.
 
 ---
 
@@ -18,38 +19,59 @@ Needs Node 20+ and Postgres 15. Nothing else.
 ```bash
 npm install
 npm run db:setup
-npm run dev
+npm run dev            # customer site  → http://localhost:8080
+npm run operator:dev   # counter app    → http://localhost:3000
 ```
 
-Then open **http://localhost:8080**.
+Three surfaces:
 
-`npm run dev` starts two things: a static file server for `apps/site`, and
-`scripts/dev-backend.mjs`, which stands in for PostgREST and the Edge Functions
-against your local database.
+| | |
+|---|---|
+| **http://localhost:8080** | the customer booking site |
+| **http://localhost:8080/demo/adventourage.html** | the widget, embedded in a partner's site with deliberately awful styles, to show the Shadow DOM isolation holding |
+| **http://localhost:3000** | the operator app |
 
-That dev backend does **no business logic**. Reads go to the same `catalog_*`
-views; writes go to the same `svc_*` functions. Pricing, availability, the
-exclusion constraint, the waiver rule and the state machine are all really
-running. What it does *not* do is enforce RLS — it connects as the database
-owner — so it proves nothing about the security boundary. That is what
-`tests/security.test.mjs` is for, and it is worth saying out loud if anyone
-technical asks.
+Sign in to the operator app with `counter@adventourage.test` /
+`seed-password` (or `manager@` / `owner@` for the role-gated actions).
+
+`npm run dev` starts a static file server for `apps/site` plus
+`scripts/dev-backend.mjs`, which stands in for PostgREST, Supabase Auth and
+the Edge Functions against your local database. `apps/operator/.env.local`
+points the counter app at the same thing:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=dev-backend
+SUPABASE_SERVICE_ROLE_KEY=dev-service-role-key
+OPERATOR_TENANT_SLUG=adventourage
+```
+
+The dev backend does **no business logic**. Reads go to the same `catalog_*`
+and `op_*` views; writes go to the same `svc_*` functions. Pricing,
+availability, the exclusion constraint, the waiver rule and the state machine
+are all really running — and **RLS is enforced**: every request is identified
+and a signed-in user's queries run under `set local role authenticated` with
+their claims in `request.jwt.claims`, exactly as PostgREST does. So the
+operator app really is reading through the policies in migration 0011.
+
+It is still a convenience, not evidence. `tests/security.test.mjs` is what
+speaks to the security boundary, and it is worth saying so if anyone technical
+asks.
 
 There is no Stripe locally, so checkout finishes on the same honest path a
 tenant without a connected account gets in production: *"Held for you —
 ADV-XXXXXX. Online payment is not switched on for this operator yet."* The
 booking is real, the machines are really held, and the hold really expires.
-
-**The widget demo** is at
-**http://localhost:8080/demo/adventourage.html** — a partner's site with
-deliberately awful styles, to show the Shadow DOM isolation holding.
+There is no mail either, so notifications sit in the outbox as `queued` — and
+the booking's Email panel says exactly that rather than claiming a send.
 
 ---
 
 ## B. A real Supabase project
 
-This is the one that shows the operator app, which is where the product
-actually looks like a product.
+Everything runs locally already. Do this when the demo needs a card actually
+charged or an email actually delivered — or when you want it on a URL somebody
+else can open.
 
 ### 1. Create the project
 
@@ -222,7 +244,7 @@ Say: *that's a Postgres exclusion constraint, not application code. Two
 customers pressing Confirm in the same millisecond can't both win, and the test
 suite forces that interleaving rather than hoping for it.*
 
-### 6. The counter (2 min) — Supabase setup only
+### 6. The counter (2 min)
 
 Operator app → **Today**. Pickups, returns, anything overdue, and per booking:
 paid or owing, waiver signed or not, deposit held.
@@ -287,6 +309,7 @@ demos correctly today.
 - **Availability is cached in the page.** After booking in one tab, the other
   tab needs a reload — the site refreshes availability after its own checkout,
   not after someone else's.
-- **`.test` staff emails cannot receive a code.** Use the password.
+- **`.test` staff emails cannot receive a code.** Use the password. The dev
+  backend refuses the code flow outright and says why.
 - **The dev backend has no auth and no RLS.** Don't use screenshots of it to
   claim anything about the security model; use `npm test` for that.

@@ -38,13 +38,24 @@ grant anon, authenticated, service_role to authenticator;
 grant usage on schema auth, extensions, storage to anon, authenticated, service_role;
 
 -- ── auth.users ───────────────────────────────────────────────
--- Only the columns anything in this codebase actually reads.
+-- The columns this codebase reads, plus the ones GoTrue needs to
+-- authenticate somebody. encrypted_password is here so the seed can
+-- create staff that can actually sign in locally — without it the
+-- operator app cannot be run or demonstrated outside a real project.
 create table if not exists auth.users (
-  id             uuid primary key default gen_random_uuid(),
-  email          text unique,
-  phone          text,
+  id                 uuid primary key default gen_random_uuid(),
+  instance_id        uuid,
+  aud                text default 'authenticated',
+  role               text default 'authenticated',
+  email              text unique,
+  phone              text,
+  encrypted_password text,
+  email_confirmed_at timestamptz,
+  last_sign_in_at    timestamptz,
+  raw_app_meta_data  jsonb not null default '{}'::jsonb,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
-  created_at     timestamptz not null default now()
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
 );
 
 -- ── request context ──────────────────────────────────────────
