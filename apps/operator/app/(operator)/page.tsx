@@ -14,6 +14,8 @@ import Link from 'next/link';
 import { requireStaff } from '@/lib/staff';
 import { userClient } from '@/lib/supabase';
 import { day, money, relativeMinutes, STATUS_LABEL } from '@/lib/format';
+import { FleetMap, type Fence, type Position } from '@/components/FleetMap';
+import { AcknowledgeBreach } from '@/components/AcknowledgeBreach';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +64,23 @@ export default async function TodayPage() {
     .select('*')
     .order('start_date', { ascending: true });
 
+  // Telemetry is opt-in per operator: no trackers, no map. An empty
+  // map is worse than no map — it looks broken.
+  const { data: tenantRows } = await supabase
+    .from('tenants')
+    .select('telemetry_enabled')
+    .eq('id', staff.tenant_id)
+    .limit(1);
+  const telemetryOn = Boolean(tenantRows?.[0]?.telemetry_enabled);
+
+  const [{ data: positions }, { data: fences }, { data: breaches }] = telemetryOn
+    ? await Promise.all([
+        supabase.from('op_live_positions').select('*').order('code'),
+        supabase.from('op_geofences').select('*'),
+        supabase.from('op_open_breaches').select('*').order('started_at', { ascending: false }),
+      ])
+    : [{ data: null }, { data: null }, { data: null }];
+
   if (error) {
     return (
       <div className="card card--pad card--alert mt-m">
@@ -92,7 +111,54 @@ export default async function TodayPage() {
         </span>
       </div>
 
-      {jobs.length === 0 && (
+      {telemetryOn && (
+        <FleetMap
+          positions={(positions ?? []) as Position[]}
+          fences={(fences ?? []) as Fence[]}
+        />
+      )}
+
+      {(breaches ?? []).length > 0 && (
+        <section>
+          <div className="section__hd">
+            <h2 className="d3">Outside the boundary</h2>
+            <span className="small">{(breaches ?? []).length}</span>
+          </div>
+          <div className="stack">
+            {(breaches ?? []).map((breach) => (
+              <div key={breach.id} className="card card--pad card--alert">
+                <div className="spread">
+                  <div>
+                    <strong>{breach.machine_code} · {breach.display_name}</strong>
+                    <div className="small">
+                      {breach.label ?? breach.kind}
+                      {breach.customer_name ? ` · ${breach.customer_name}` : ''}
+                      {' · '}{Math.max(1, Math.round(breach.open_for_seconds / 60))} min
+                    </div>
+                  </div>
+                  <div className="row">
+                    {/* A breach raised from simulated positions says
+                        so on its face, not just in the banner. */}
+                    {breach.source === 'simulator' && (
+                      <span className="chip chip--warn">Simulated</span>
+                    )}
+                    {breach.acknowledged_at
+                      ? <span className="chip chip--quiet">Acknowledged</span>
+                      : <AcknowledgeBreach breachId={breach.id} />}
+                  </div>
+                </div>
+                {breach.customer_phone && (
+                  <a className="btn btn--ghost btn--sm mt-s" href={`tel:${breach.customer_phone}`}>
+                    Call {breach.customer_name ?? breach.customer_phone}
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {jobs.length === 0 && !telemetryOn && (
         <div className="card card--pad empty">
           <p>Nothing on the board. No pickups, no returns, nothing out.</p>
         </div>

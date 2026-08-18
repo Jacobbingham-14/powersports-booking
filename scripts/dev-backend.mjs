@@ -81,6 +81,9 @@ const READABLE = new Set([
   'op_utilization_by_category_90d', 'availability_blocks', 'notifications',
   'machines', 'customers', 'payment_events', 'inspections', 'booking_events',
   'staff_memberships', 'season_windows', 'addons', 'locations', 'tenants',
+  // telemetry
+  'op_live_positions', 'op_geofences', 'op_open_breaches',
+  'devices', 'machine_positions', 'geofences', 'geofence_breaches',
 ]);
 
 const CALLABLE = new Set([
@@ -94,6 +97,7 @@ const CALLABLE = new Set([
   'svc_set_season_window', 'svc_resolve_staff', 'svc_tenant_config',
   'svc_claim_notifications', 'svc_mark_notification_sent',
   'svc_mark_notification_failed', 'svc_notification_context',
+  'svc_ingest_telemetry', 'svc_acknowledge_breach', 'svc_upsert_geofence',
 ]);
 
 const send = (res, status, body) => res.writeHead(status, CORS).end(JSON.stringify(body));

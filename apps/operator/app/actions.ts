@@ -518,6 +518,18 @@ export async function deleteBlock(formData: FormData): Promise<ActionResult> {
   return result.ok ? { ok: true, message: 'Block removed.' } : result;
 }
 
+// ── telemetry ────────────────────────────────────────────────
+
+export async function acknowledgeBreach(formData: FormData): Promise<ActionResult> {
+  const staff = await requireStaff('staff');
+  const result = await callRpc('svc_acknowledge_breach', {
+    p_breach_id: String(formData.get('breach_id')),
+    p_staff_id: staff.staff_id,
+  });
+  revalidatePath('/');
+  return result.ok ? { ok: true, message: 'Acknowledged.' } : result;
+}
+
 // ── session ──────────────────────────────────────────────────
 
 export async function signOut(): Promise<void> {

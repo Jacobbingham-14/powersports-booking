@@ -151,9 +151,8 @@ invites them back.
 
 | Gone | Why |
 |---|---|
-| GPS, telemetry, CAN gauges, engine-hour feeds | Out of scope entirely. Engine hours are entered by hand at inspection, and no screen pretends otherwise. |
-| Geofences, breach alerts, dispatch map | Depended on telemetry that does not exist. |
-| The simulated alert feed | Simulated data on an operations screen trains people to ignore real alerts. |
+| CAN gauges (RPM, fuel, oil, lateral g) | A far larger hardware ask than GPS, and the vendor's field names are unknown. Anything a device sends beyond position lands in `telemetry_events.raw`. Engine hours are entered by hand at inspection and no screen pretends otherwise. |
+| The simulated alert feed | Replaced by geofence breaches raised from actual positions — see below. |
 | The Gantt board and drag-to-move | Replaced by a read-only machine × day grid. Moving a booking is `reschedule_booking()`, which enforces the policy window; a drag that skipped that would be a picture of a system we do not have. |
 | Dynamic pricing rules (weekend surge, holiday, early-bird, last-minute) | Only base day rate plus a configurable multi-day discount. |
 | CRM panel and customer scoring | Not a rental operator's v1 problem. |
@@ -162,6 +161,36 @@ invites them back.
 | Cancellation copy in JS | Now rendered from `tenants.cancellation_tiers`. |
 | `API-CONTRACT.md` | See above. |
 | The `/admin` console | Replaced by `apps/operator`, which has authentication, roles and real data. |
+
+### Reinstated: the map
+
+Removed in the first pass on the brief's instruction, then asked for back as a
+demo capability. Built properly rather than as theatre:
+
+- **Real schema.** `devices`, `telemetry_events`, `machine_positions`,
+  `geofences`, `geofence_breaches`, with the ingest function a device's Edge
+  Function will call. Fitting hardware means pointing trackers at that door.
+- **The simulator moves real rentals.** Only machines that are genuinely
+  `checked_out` appear, so a dot is somebody's booking and clicking it opens
+  their record. The prototype wandered invented machines around an empty world.
+- **`source` is the safety mechanism.** Declared by the caller at ingest,
+  recorded verbatim, and carried to the position, the breach and the screen.
+  Simulated markers are drawn differently, simulated alerts are tagged, and the
+  map wears a banner. Simulated data may look realistic; it must never look
+  real.
+- **A breach is one event, not one per frame.** A machine outside the boundary
+  for an hour is one thing that happened. Paging somebody 1,200 times about it
+  is how alerting dies.
+- **Fences are per category.** One ring for the whole fleet flags every jet ski
+  on the reservoir as permanently out of bounds, and a dispatcher who sees that
+  once stops reading geofence alerts. That was the prototype's one genuinely
+  good instinct here and it is kept.
+- **Off by default.** `tenants.telemetry_enabled` is false; an operator with no
+  trackers gets no map rather than an empty one.
+
+No PostGIS: point-in-polygon is twenty lines of ray casting, and with a handful
+of fences against a hundred machines the difference is unmeasurable. The
+function signature would not change if that stops being true.
 
 ### Salvaged, and why it survived
 

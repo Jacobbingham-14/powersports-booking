@@ -21,7 +21,8 @@
     "dev": "node scripts/dev-backend.mjs & node scripts/serve-site.mjs",
     "dev:api": "node scripts/dev-backend.mjs",
     "db:push": "scripts/db.sh push",
-    "db:seed-remote": "scripts/db.sh seed-remote"
+    "db:seed-remote": "scripts/db.sh seed-remote",
+    "simulate": "node scripts/simulate-telemetry.mjs"
   },
   "devDependencies": {
     "pg": "^8.13.1"

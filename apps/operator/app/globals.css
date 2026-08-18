@@ -265,3 +265,80 @@ table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .devsw__tag, .devsw__where { display: none; }
   .devsw a { padding: 6px 10px; font-size: 12px; }
 }
+
+/* ── fleet map ───────────────────────────────────────────────
+   On the Today board, because "where is everything" is the same
+   question as "who is coming back" and belongs on the same screen. */
+.fleetmap { margin-bottom: 18px; }
+
+.fleetmap__warn {
+  background: var(--amber-tint); color: #6B4405;
+  border: 1px solid #E9C68A; border-left: 4px solid var(--amber);
+  border-radius: var(--r) var(--r) 0 0;
+  padding: 10px 14px; font-size: 14px; line-height: 1.4;
+}
+.fleetmap__warn code {
+  font-family: ui-monospace, Menlo, monospace; font-size: 12.5px;
+  background: rgba(0, 0, 0, .07); padding: 1px 5px; border-radius: 3px;
+}
+
+.fleetmap__frame {
+  position: relative; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.fleetmap__warn + .fleetmap__frame { border-radius: 0 0 var(--r-lg) var(--r-lg); border-top: 0; }
+.fleetmap__canvas { width: 100%; height: 340px; background: #1D2621; }
+@media (min-width: 760px) { .fleetmap__canvas { height: 440px; } }
+
+.fleetmap__basemaps {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  display: flex; gap: 2px; padding: 3px;
+  background: rgba(26, 32, 30, .82); border-radius: 100px;
+}
+.fleetmap__basemaps button {
+  border: 0; background: transparent; cursor: pointer;
+  color: rgba(255, 255, 255, .74); font-size: 12px; font-weight: 600;
+  padding: 5px 12px; border-radius: 100px;
+}
+.fleetmap__basemaps button.on { background: var(--amber); color: #3A2705; }
+
+.fleetmap__card {
+  position: absolute; left: 10px; bottom: 34px; z-index: 3;
+  max-width: 260px; padding: 12px 14px;
+  background: var(--white); border-radius: var(--r); box-shadow: var(--shadow-1);
+}
+.fleetmap__close {
+  position: absolute; top: 6px; right: 6px; border: 0; background: transparent;
+  cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1;
+}
+.fleetmap__card .btn { display: flex; }
+
+/* Markers. A simulated fix is drawn differently from a real one —
+   see the note in components/FleetMap.tsx. */
+.mk {
+  position: relative; display: grid; place-items: center;
+  width: 26px; height: 26px; padding: 0; border: 0;
+  background: transparent; cursor: pointer;
+}
+.mk__dot {
+  width: 15px; height: 15px; border-radius: 50% 50% 50% 2px;
+  background: var(--sage-dark); border: 2px solid #fff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
+}
+.mk__label {
+  position: absolute; top: 24px; white-space: nowrap;
+  font-family: var(--font-ui); font-size: 10px; font-weight: 600;
+  color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
+  letter-spacing: .04em;
+}
+.mk--sim .mk__dot { border-style: dashed; border-color: var(--amber); }
+.mk--stale .mk__dot { background: var(--muted); opacity: .65; }
+.mk--breach .mk__dot {
+  background: var(--rust);
+  box-shadow: 0 0 0 5px rgba(192, 85, 60, .32), 0 1px 5px rgba(0, 0, 0, .45);
+}
+
+/* MapLibre paints its own controls; keep them from inheriting the
+   operator button styles. */
+.maplibregl-ctrl button { min-height: 0; text-transform: none; letter-spacing: 0; }

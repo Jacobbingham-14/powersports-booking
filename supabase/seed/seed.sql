@@ -502,3 +502,89 @@ begin
 
   raise notice 'seeded % bookings', (select count(*) from bookings where tenant_id = v_tenant);
 end $$;
+
+-- ============================================================
+-- TELEMETRY — trackers, fences, and a starting position each
+--
+-- The demo tenant has telemetry switched on. A tenant without it
+-- gets no map at all rather than an empty one.
+--
+-- Nothing here pretends hardware exists: every device below is
+-- marked as un-installed until a real serial replaces it, and every
+-- position written by scripts/simulate-telemetry.mjs carries
+-- source='simulator' from insert to screen.
+-- ============================================================
+
+update tenants
+set telemetry_enabled = true,
+    telemetry_stale_after_seconds = 600
+where slug = 'adventourage';
+
+-- Geofences around Midway and Deer Creek. Per category, on purpose:
+-- one ring for the whole fleet would flag every jet ski on the
+-- reservoir as out of bounds forever, and a dispatcher who sees that
+-- once stops reading geofence alerts.
+insert into geofences (tenant_id, label, kind, applies_to, ring, colour)
+select 'a0000000-0000-4000-8000-000000000001'::uuid, v.label, v.kind::geofence_kind,
+       v.applies_to::machine_category[], v.ring::jsonb, v.colour
+from (values
+  ('Trail permit area', 'allowed', '{utv,atv,snowmobile}',
+   '[[-111.5450,40.4700],[-111.4050,40.4700],[-111.4050,40.5750],[-111.5450,40.5750]]',
+   '#5C847C'),
+  ('Deer Creek reservoir', 'allowed', '{jetski}',
+   '[[-111.5450,40.3850],[-111.4750,40.3850],[-111.4750,40.4400],[-111.5450,40.4400]]',
+   '#3F5F58'),
+  ('Marina no-wake', 'no_wake', '{jetski}',
+   '[[-111.5290,40.4010],[-111.5150,40.4010],[-111.5150,40.4110],[-111.5290,40.4110]]',
+   '#FFB033'),
+  ('Wilson ranch — private', 'exclusion', '{}',
+   '[[-111.4900,40.5300],[-111.4650,40.5300],[-111.4650,40.5480],[-111.4900,40.5480]]',
+   '#C0553C')
+) as v(label, kind, applies_to, ring, colour)
+where not exists (
+  select 1 from geofences g
+  where g.tenant_id = 'a0000000-0000-4000-8000-000000000001' and g.label = v.label);
+
+-- One tracker per in-service machine. installed_at is NULL and the
+-- serials are obviously placeholders: these are the rows a real
+-- fitting session would update, not a claim that anything is fitted.
+insert into devices (tenant_id, machine_id, serial, label, active, installed_at)
+select m.tenant_id, m.id, 'PENDING-' || m.code, 'Not yet fitted', true, null
+from machines m
+where m.tenant_id = 'a0000000-0000-4000-8000-000000000001'
+  and m.state = 'in_service'
+on conflict (tenant_id, serial) do nothing;
+
+-- A starting fix for whatever is out on a rental right now, so the
+-- Today map has something on it the moment the seed finishes.
+do $$
+declare
+  v_tenant uuid := 'a0000000-0000-4000-8000-000000000001';
+  it record;
+  v_frames jsonb := '[]'::jsonb;
+  v_i integer := 0;
+begin
+  for it in
+    select distinct bi.machine_id, m.category
+    from booking_items bi
+    join bookings b on b.id = bi.booking_id
+    join machines m on m.id = bi.machine_id
+    where b.status = 'checked_out' and b.tenant_id = v_tenant
+  loop
+    v_i := v_i + 1;
+    v_frames := v_frames || jsonb_build_object(
+      'machine_id', it.machine_id,
+      -- Scattered inside the permit area / on the reservoir, so the
+      -- board opens clean rather than with invented alerts.
+      'lat', case when it.category = 'jetski' then 40.4100 else 40.5050 end
+             + (v_i % 5) * 0.006,
+      'lon', case when it.category = 'jetski' then -111.5100 else -111.4800 end
+             + (v_i % 4) * 0.008,
+      'heading_deg', (v_i * 47) % 360,
+      'speed_mph', 8 + (v_i * 3) % 22);
+  end loop;
+
+  if jsonb_array_length(v_frames) > 0 then
+    perform app.ingest_telemetry(v_tenant, 'simulator', v_frames);
+  end if;
+end $$;

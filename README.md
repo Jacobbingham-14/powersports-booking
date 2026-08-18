@@ -25,7 +25,7 @@ the standard build). Docker is not required.
 ```bash
 npm install
 npm run db:setup          # apply every migration, then seed
-npm test                  # 103 tests against that database
+npm test                  # 118 tests against that database
 ```
 
 `scripts/db.sh` applies `supabase/local/00_platform_shim.sql` — a stand-in for the
@@ -117,7 +117,7 @@ complete list of mutations any server can perform is the `svc_*` functions in
 
 ## What the tests actually test
 
-103 tests, all against real Postgres.
+118 tests, all against real Postgres.
 
 - **`concurrency.test.mjs`** — two connections, forced interleaving. Two
   customers booking the same machine-slot; a maintenance block racing a
@@ -135,6 +135,10 @@ complete list of mutations any server can perform is the `svc_*` functions in
   `authenticated`.
 - **`pricing.test.mjs`** — cents, basis points, and the server rejecting a
   client total that is wrong by one.
+- **`telemetry.test.mjs`** — a breach is one event however many frames raise
+  it, it closes on return, fences are per category so a jet ski is not
+  permanently out of bounds, a late frame cannot overwrite a newer fix, and
+  `source` survives from ingest to alert.
 - **`pricing-parity.test.mjs`** — loads the shipped `apps/site/core/core.js`
   and asserts the browser's price mirror agrees with the SQL authority line by
   line across 100+ combinations. Drift here is the failure this whole design is
@@ -157,12 +161,38 @@ rows are marked `failed` with that reason — they are never marked sent.
 
 ---
 
+## The map, and how it stays honest
+
+The Today board carries a live fleet map: machines that are actually checked
+out, on satellite imagery, inside per-category geofences, with breaches raised
+as one event each and a call button next to the customer's name.
+
+No trackers exist yet. `scripts/simulate-telemetry.mjs` moves the machines that
+are genuinely on a rental, writing through `app.ingest_telemetry()` — the same
+function a real device's Edge Function will call. Fitting hardware means
+pointing it at that door, not a rewrite.
+
+What keeps that from being the prototype's mistake: every frame, every position
+and every breach carries `source`, declared by the caller and recorded verbatim.
+Simulated data is drawn differently, labelled on each alert, and sits under a
+banner saying so. **Simulated data may look realistic; it must never look real** —
+an operations screen that cries wolf teaches people to ignore it.
+
+Telemetry is off per tenant by default. No trackers, no map: an empty map looks
+broken.
+
+---
+
 ## What is deliberately not here
 
-GPS and telemetry, geofencing, live maps, alert feeds, dynamic pricing (weekend
-surge, holiday, early-bird, last-minute), CRM scoring, SMS, native apps,
-weather automation, marketplace features. The prototype had mocked versions of
-most of these; leaving schema for them would invite them back.
+Dynamic pricing (weekend surge, holiday, early-bird, last-minute), CRM scoring,
+SMS, native apps, weather automation, marketplace features. The prototype had
+mocked versions of these; leaving schema for them would invite them back.
+
+CAN-bus data — RPM, fuel, oil pressure, lateral g — is also absent. That is a
+much larger hardware ask than GPS and the vendor's field names are unknown;
+whatever a device sends beyond position lands in `telemetry_events.raw` until
+there is something to map it onto.
 
 "Weather closure" exists, as an `availability_block` kind an operator creates by
 hand — which is what it actually is.

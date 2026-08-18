@@ -275,7 +275,27 @@ utilisation — with the point that available-days excludes days a machine was i
 the shop or out of season, so a well-maintained fleet doesn't read as an
 underperforming one.
 
-### 7. If they ask what isn't finished
+### 7. The map (1 min)
+
+The Today board has one, showing the machines that are actually out. Run the
+simulator in another terminal and the dots move:
+
+```bash
+node scripts/simulate-telemetry.mjs
+```
+
+Leave it a minute and something will wander outside the permit area: the marker
+turns red, an **Outside the boundary** panel appears with the customer's name
+and a call button, and the alert is tagged `Simulated`.
+
+Say: *no trackers are fitted yet, and the screen says so in a banner. Every
+position and every alert carries where it came from — `device` or `simulator` —
+declared at ingest and kept all the way to the screen. The prototype had a
+beautiful map of machines that did not exist, and an ops screen that raises
+imaginary alerts teaches people to ignore real ones. When hardware arrives it
+points at the same ingest function the simulator uses; nothing else changes.*
+
+### 8. If they ask what isn't finished
 
 Be straight about it, it lands better than hedging:
 
