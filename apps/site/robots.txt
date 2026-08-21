@@ -1,6 +1,11 @@
 User-agent: *
 Allow: /
 
-# Operator console. Prototype with mock data, but there is no auth on it —
-# keep it out of search results so it isn't stumbled onto.
-Disallow: /admin/
+# A partner-site mock-up used to demonstrate the embed widget. Real
+# content for a real operator, in a page that is not theirs — keep it
+# out of search results.
+Disallow: /demo/
+
+# The dev view switcher. Renders only on a loopback host or when a
+# deployment opts in, but there is no reason to index the file.
+Disallow: /dev/

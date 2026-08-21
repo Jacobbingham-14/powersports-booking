@@ -213,5 +213,7 @@ hand — which is what it actually is.
   occupancy table is shaped the way it is
 - [docs/DECISIONS.md](docs/DECISIONS.md) — the open business decisions, where
   each one touches code, and what was discarded from the prototype
-- [docs/OPERATIONS.md](docs/OPERATIONS.md) — deploying, secrets, scheduled
-  jobs, and onboarding a new operator
+- [docs/DEPLOY.md](docs/DEPLOY.md) — the three things that deploy separately,
+  and why the counter app gets its own project
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — secrets, scheduled jobs, and
+  onboarding a new operator
