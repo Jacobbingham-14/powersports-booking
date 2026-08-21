@@ -12,8 +12,8 @@
    Never put the service_role key in here. It belongs only in Edge
    Function secrets and the operator app's server environment. */
 window.SITE_CONFIG = {
-  url: 'https://YOUR-PROJECT.supabase.co',
-  key: 'YOUR-PUBLISHABLE-KEY',
+  url: 'https://wwhzpnjwqspldbxnhcha.supabase.co',
+  key: 'sb_publishable_MjEx37InB6NdoRKyrQcpOw_SIYqV4CI',
   tenant: 'adventourage',
 
   /* The corner control for switching between the booking site, the
@@ -30,9 +30,13 @@ window.SITE_CONFIG = {
      `operator` is where the counter app is deployed. Without it the
      Counter link is omitted rather than left dangling. */
   demo: {
-    enabled: 'auto',
+    // This deployment IS the demo, so the switcher is on. An
+    // operator's real site would leave this 'auto'.
+    enabled: true,
     site: null,          // defaults to wherever this page is served from
-    operator: null       // e.g. 'https://counter.yourdomain.com'
+    // Fill in once the counter app has its own Vercel project; until
+    // then the Counter link is omitted rather than left dangling.
+    operator: null
   }
 };
 
