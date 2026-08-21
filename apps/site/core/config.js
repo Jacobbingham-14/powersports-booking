@@ -14,7 +14,26 @@
 window.SITE_CONFIG = {
   url: 'https://YOUR-PROJECT.supabase.co',
   key: 'YOUR-PUBLISHABLE-KEY',
-  tenant: 'adventourage'
+  tenant: 'adventourage',
+
+  /* The corner control for switching between the booking site, the
+     widget and the counter app.
+
+       enabled: 'auto'  loopback only — a developer's machine  (default)
+                true    show it on this deployment too
+                false   never
+
+     Turn it on for a DEMO deployment. Leave it 'auto' for an
+     operator's real site: their customers must never be offered a
+     link to the counter app.
+
+     `operator` is where the counter app is deployed. Without it the
+     Counter link is omitted rather than left dangling. */
+  demo: {
+    enabled: 'auto',
+    site: null,          // defaults to wherever this page is served from
+    operator: null       // e.g. 'https://counter.yourdomain.com'
+  }
 };
 
 /* Local development convenience.

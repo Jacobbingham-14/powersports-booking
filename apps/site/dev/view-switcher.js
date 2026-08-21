@@ -1,15 +1,28 @@
 /* ============================================================
-   DEV VIEW SWITCHER — a corner control for hopping between the
-   three surfaces while demonstrating or developing:
+   DEMO VIEW SWITCHER — a corner control for hopping between the
+   three surfaces:
 
      Customer   the booking site
      Widget     the same core, embedded in a partner's page
      Counter    the operator app
 
-   SELF-DISABLING. It renders only when the page is served from a
-   loopback host, so it ships harmlessly with the site and can never
-   appear on an operator's real domain — a customer must never be
-   offered a link to the counter app.
+   OPT-IN, NEVER AUTOMATIC. On a loopback host it appears by itself,
+   because that is unambiguously a developer's machine. Anywhere
+   else it stays hidden unless the deployment explicitly asks for it:
+
+     window.SITE_CONFIG.demo = {
+       enabled: true,
+       operator: 'https://counter.example.com'
+     };
+
+   The reason for the switch rather than just showing it everywhere:
+   an operator's real customers must never be offered a link to the
+   counter app. A demo deployment is a deliberate act; an operator's
+   production site should not be able to grow this by accident.
+
+   With `enabled: true` but no operator URL, the Counter link is
+   simply omitted rather than pointing at a localhost that is not
+   there — a dead link in a demo is worse than a missing one.
 
    Lives in its own Shadow DOM because one of the pages it runs on
    (demo/adventourage.html) has deliberately hostile styles, and this
@@ -19,20 +32,49 @@
   'use strict';
 
   var LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::1]'];
-  if (LOOPBACK.indexOf(location.hostname) === -1) return;
+  var isLoopback = LOOPBACK.indexOf(location.hostname) > -1;
 
   var script = document.currentScript;
-  var siteOrigin = (script && script.getAttribute('data-site')) || 'http://localhost:8080';
-  var operatorOrigin = (script && script.getAttribute('data-operator')) || 'http://localhost:3000';
+  var config = (window.SITE_CONFIG && window.SITE_CONFIG.demo) || {};
+
+  function setting(key, attribute) {
+    if (config[key] !== undefined && config[key] !== null) return config[key];
+    if (script && script.getAttribute(attribute)) return script.getAttribute(attribute);
+    return null;
+  }
+
+  // 'auto' (the default) means loopback only. true forces it on for a
+  // demo deployment; false turns it off even locally.
+  var enabled = setting('enabled', 'data-enabled');
+  if (enabled === 'false') enabled = false;
+  if (enabled === 'true') enabled = true;
+  if (enabled === null || enabled === 'auto') enabled = isLoopback;
+  if (!enabled) return;
+
+  // On a deployment the booking site is wherever this page is served
+  // from; locally it is the static server on :8080.
+  var siteOrigin = setting('site', 'data-site') ||
+    (isLoopback ? 'http://localhost:8080' : location.origin);
+
+  // No sensible default off-loopback: the counter app is a separate
+  // deployment and only this config knows where.
+  var operatorOrigin = setting('operator', 'data-operator') ||
+    (isLoopback ? 'http://localhost:3000' : null);
 
   var VIEWS = [
     { key: 'customer', label: 'Customer', href: siteOrigin + '/' },
-    { key: 'widget', label: 'Widget', href: siteOrigin + '/demo/adventourage.html' },
-    { key: 'counter', label: 'Counter', href: operatorOrigin + '/' }
+    { key: 'widget', label: 'Widget', href: siteOrigin + '/demo/adventourage.html' }
   ];
+  if (operatorOrigin) {
+    VIEWS.push({ key: 'counter', label: 'Counter', href: operatorOrigin.replace(/\/$/, '') + '/' });
+  }
 
   function currentKey() {
-    if (location.port === new URL(operatorOrigin).port) return 'counter';
+    if (operatorOrigin) {
+      try {
+        if (location.origin === new URL(operatorOrigin).origin) return 'counter';
+      } catch (e) { /* a malformed operator URL should not break the page */ }
+    }
     return /\/demo\//.test(location.pathname) ? 'widget' : 'customer';
   }
 
@@ -64,7 +106,7 @@
     var here = currentKey();
 
     root.innerHTML = '<style>' + CSS + '</style><div class="sw">' +
-      '<span class="tag">Dev</span>' +
+      '<span class="tag">' + (isLoopback ? 'Dev' : 'Demo') + '</span>' +
       VIEWS.map(function (view) {
         return '<a href="' + view.href + '"' +
           (view.key === here ? ' class="on" aria-current="page"' : '') +

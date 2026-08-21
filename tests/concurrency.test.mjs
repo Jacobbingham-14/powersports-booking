@@ -29,6 +29,19 @@ after(async () => { await closeAll(); });
 // a second run against the same database collides with the first.
 const ref = (fx, tag) => `pi_${fx.slug}_${tag}`;
 
+/**
+ * Did the expiry job act on THIS booking?
+ *
+ * Deliberately not the job's total count: expire_stale_pending() is
+ * tenant-wide, so any other test's lapsed hold would move that
+ * number. What each of these tests actually cares about is its own
+ * booking, and asking that directly makes them independent of what
+ * else is in the database.
+ */
+function expiredThis(result, bookingId) {
+  return (result.booking_ids ?? []).includes(bookingId);
+}
+
 /** Wait until `pid` is blocked waiting on a lock, or time out. */
 async function waitUntilBlocked(pid, ms = 3000) {
   const deadline = Date.now() + ms;
@@ -234,7 +247,8 @@ test('expiry versus payment: the payment wins if it gets the lock first', async 
     const expired = await b.query('select app.expire_stale_pending() as r');
     // FOR UPDATE SKIP LOCKED: the job steps over the locked row
     // rather than waiting behind a payment.
-    assert.equal(expired.rows[0].r.expired, 0,
+    assert.equal(
+      expiredThis(expired.rows[0].r, booking.booking_id), false,
       'expiry must not cancel a booking whose payment is mid-flight');
 
     await a.query('commit');
@@ -259,7 +273,7 @@ test('expiry versus payment: expiry wins and the late payment is refused', async
     [booking.booking_id]);
 
   const result = await one(`select app.expire_stale_pending() as r`);
-  assert.equal(result.r.expired, 1);
+  assert.equal(expiredThis(result.r, booking.booking_id), true);
 
   const after = await one(`select status from bookings where id = $1`, [booking.booking_id]);
   assert.equal(after.status, 'cancelled');
@@ -295,7 +309,7 @@ test('an expired hold does not release a booking that was actually paid', async 
     [booking.booking_id]);
 
   const result = await one(`select app.expire_stale_pending() as r`);
-  assert.equal(result.r.expired, 0,
+  assert.equal(expiredThis(result.r, booking.booking_id), false,
     'a paid booking is never expired, whatever its status says');
 
   const after = await one(`select status from bookings where id = $1`, [booking.booking_id]);

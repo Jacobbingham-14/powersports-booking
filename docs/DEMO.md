@@ -41,9 +41,9 @@ Sign in as **Counter** for the normal flow, and as **Manager** to see the
 role gates open up (rates, fleet state, capturing a deposit for damage).
 
 **Switching between the three:** there is a small `Dev · Customer · Widget ·
-Counter` control in the bottom-right corner of every surface. It renders only
-on a loopback host, so it can never appear on an operator's real domain — a
-customer must never be offered a link to the counter app.
+Counter` control in the bottom-right corner of every surface. Locally it
+appears by itself. On a deployment it stays hidden unless you turn it on — see
+below.
 
 `npm run dev` starts a static file server for `apps/site` plus
 `scripts/dev-backend.mjs`, which stands in for PostgREST, Supabase Auth and
@@ -75,6 +75,44 @@ ADV-XXXXXX. Online payment is not switched on for this operator yet."* The
 booking is real, the machines are really held, and the hold really expires.
 There is no mail either, so notifications sit in the outbox as `queued` — and
 the booking's Email panel says exactly that rather than claiming a send.
+
+### Putting the switcher on a deployed demo
+
+The control is **opt-in off localhost**, because an operator's real customers
+must never be offered a link to the counter app. For a demo deployment, ask
+for it explicitly.
+
+Booking site — `apps/site/core/config.js`:
+
+```js
+window.SITE_CONFIG = {
+  url: 'https://<ref>.supabase.co',
+  key: '<publishable key>',
+  tenant: 'adventourage',
+  demo: {
+    enabled: true,
+    operator: 'https://counter.yourdomain.com'
+  }
+};
+```
+
+Counter app — environment:
+
+```
+NEXT_PUBLIC_DEMO_SWITCHER=true
+NEXT_PUBLIC_DEMO_SITE_URL=https://book.yourdomain.com
+```
+
+The booking site defaults to whatever origin serves it, so `site` is usually
+unnecessary. Without an `operator` URL the Counter link is omitted rather than
+left pointing at a localhost that is not there.
+
+Off a developer machine the label reads **Demo** instead of **Dev**, so a
+screenshot never leaves any doubt which it is.
+
+`tests/view-switcher.test.mjs` loads the shipped file and asserts the default
+on a real hostname is *hidden* — that guard is the point, so it is tested
+rather than trusted.
 
 ---
 

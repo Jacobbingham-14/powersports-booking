@@ -25,7 +25,7 @@ the standard build). Docker is not required.
 ```bash
 npm install
 npm run db:setup          # apply every migration, then seed
-npm test                  # 118 tests against that database
+npm test                  # 126 tests against that database
 ```
 
 `scripts/db.sh` applies `supabase/local/00_platform_shim.sql` — a stand-in for the
@@ -53,8 +53,11 @@ than evidence: `npm test` is what speaks to the security boundary.
 The counter app's login screen offers the three seeded staff as one-click
 buttons (or use `counter@adventourage.test` / `seed-password`), and every
 surface carries a small `Customer · Widget · Counter` switcher in the corner.
-Both are dev-only — they render only on a loopback host, so neither can reach
-an operator's real domain.
+
+Both appear automatically on localhost and are **hidden everywhere else unless
+switched on** — an operator's customers must never be offered a link to the
+counter app. A demo deployment can enable it deliberately; see
+[docs/DEMO.md](docs/DEMO.md).
 
 **[docs/DEMO.md](docs/DEMO.md) has both setups and a six-minute walkthrough.**
 
@@ -117,7 +120,7 @@ complete list of mutations any server can perform is the `svc_*` functions in
 
 ## What the tests actually test
 
-118 tests, all against real Postgres.
+126 tests. All but one file run against real Postgres.
 
 - **`concurrency.test.mjs`** — two connections, forced interleaving. Two
   customers booking the same machine-slot; a maintenance block racing a
@@ -143,6 +146,9 @@ complete list of mutations any server can perform is the `svc_*` functions in
   and asserts the browser's price mirror agrees with the SQL authority line by
   line across 100+ combinations. Drift here is the failure this whole design is
   arranged to prevent.
+- **`view-switcher.test.mjs`** — the only file that needs no database. Loads the
+  shipped switcher and asserts it stays hidden on a real hostname unless a
+  deployment explicitly opts in.
 
 ---
 
