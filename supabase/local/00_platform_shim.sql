@@ -75,7 +75,21 @@ create table if not exists auth.users (
   raw_app_meta_data  jsonb not null default '{}'::jsonb,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   created_at         timestamptz not null default now(),
-  updated_at         timestamptz not null default now()
+  updated_at         timestamptz not null default now(),
+
+  -- GoTrue scans these into Go strings, which cannot hold NULL: a row
+  -- inserted by hand with them unset makes every sign-in fail with a
+  -- 500 and "Database error querying schema", which names nothing
+  -- useful. They are here so the seed's real insert path runs locally
+  -- and that failure cannot reach a project again.
+  confirmation_token         text default '',
+  recovery_token             text default '',
+  email_change               text default '',
+  email_change_token_new     text default '',
+  email_change_token_current text default '',
+  phone_change               text default '',
+  phone_change_token         text default '',
+  reauthentication_token     text default ''
 );
 
 -- ── request context ──────────────────────────────────────────

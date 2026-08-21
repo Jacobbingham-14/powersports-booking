@@ -34,9 +34,7 @@ window.SITE_CONFIG = {
     // operator's real site would leave this 'auto'.
     enabled: true,
     site: null,          // defaults to wherever this page is served from
-    // Fill in once the counter app has its own Vercel project; until
-    // then the Counter link is omitted rather than left dangling.
-    operator: null
+    operator: 'https://talus-counter.vercel.app'
   }
 };
 

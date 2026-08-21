@@ -49,11 +49,20 @@ begin
       execute $q$
         insert into auth.users
           (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-           raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+           raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+           -- GoTrue scans these into Go strings, which cannot hold
+           -- NULL. Left unset, every sign-in fails with a 500 and
+           -- "Database error querying schema" — which says nothing
+           -- about the actual cause. The Admin API would set them;
+           -- inserting by hand means doing it ourselves.
+           confirmation_token, recovery_token, email_change,
+           email_change_token_new, email_change_token_current,
+           phone_change, phone_change_token, reauthentication_token)
         values
           ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2,
            extensions.crypt('seed-password', extensions.gen_salt('bf')), now(),
-           '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now())
+           '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(),
+           '', '', '', '', '', '', '', '')
         on conflict (id) do nothing
       $q$ using (u ->> 'id')::uuid, u ->> 'email';
     else
