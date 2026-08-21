@@ -96,21 +96,38 @@ begin
   -- Sweeps every relation rather than trusting default privileges,
   -- because Supabase's defaults grant anon everything and a table
   -- created after this file ran would otherwise inherit that.
+  -- All four privileges on every relkind, views included. TRUNCATE on
+  -- a view is meaningless but it IS grantable, and Supabase's
+  -- `grant all on tables` hands it out — the first version of this
+  -- loop skipped it for views on the assumption it could not exist,
+  -- and the self-check below caught three views still carrying it.
+  -- REVOKE of a privilege that was never granted is a no-op, so
+  -- there is no reason to be clever here.
   for r in
-    select c.relname, c.relkind
+    select c.relname
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p')
   loop
-    if r.relkind in ('r', 'p') then
-      execute format(
-        'revoke insert, update, delete, truncate on public.%I from public, anon, authenticated',
-        r.relname);
-    else
-      -- TRUNCATE is not a grantable privilege on a view.
-      execute format(
-        'revoke insert, update, delete on public.%I from public, anon, authenticated',
-        r.relname);
-    end if;
+    execute format(
+      'revoke insert, update, delete, truncate on public.%I from public, anon, authenticated',
+      r.relname);
+  end loop;
+
+  -- ── anon reads the catalogue and nothing else ────────────
+  -- The documented boundary is "SELECT on the catalog_* views only,
+  -- plus booking_transitions". Supabase's default grants hand anon
+  -- SELECT on every table created after this file ran, and while RLS
+  -- denies the rows, a privilege nobody intended is not a boundary
+  -- anybody can reason about. Stated as a rule so it holds for
+  -- relations that do not exist yet.
+  for r in
+    select c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p')
+      and c.relname not like 'catalog\_%'
+      and c.relname <> 'booking_transitions'
+  loop
+    execute format('revoke select on public.%I from anon', r.relname);
   end loop;
 
   -- ── and prove it ─────────────────────────────────────────
@@ -123,6 +140,17 @@ begin
 
   if v_bad is not null then
     raise exception 'anon/authenticated still hold write grants: %', v_bad;
+  end if;
+
+  select string_agg(table_name, ', ') into v_bad
+  from information_schema.role_table_grants
+  where grantee = 'anon' and table_schema = 'public'
+    and privilege_type = 'SELECT'
+    and table_name not like 'catalog\_%'
+    and table_name <> 'booking_transitions';
+
+  if v_bad is not null then
+    raise exception 'anon can read more than the catalogue: %', v_bad;
   end if;
 end $$;
 

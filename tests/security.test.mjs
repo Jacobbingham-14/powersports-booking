@@ -340,6 +340,23 @@ test('every table in public has row level security enabled', async () => {
   assert.deepEqual(rows, [], `tables without RLS: ${rows.map((r) => r.relname).join(', ')}`);
 });
 
+test('anon can read the catalogue and nothing else', async () => {
+  // Supabase grants anon SELECT on every table created in public by
+  // default. RLS denies the rows, but a privilege nobody intended is
+  // not a boundary anyone can reason about — and this is the assertion
+  // that caught five telemetry tables being readable on a real
+  // project while the local shim said otherwise.
+  const rows = await q(
+    `select table_name from information_schema.role_table_grants
+     where grantee = 'anon' and table_schema = 'public'
+       and privilege_type = 'SELECT'
+       and table_name not like 'catalog\\_%'
+       and table_name <> 'booking_transitions'
+     order by table_name`);
+  assert.deepEqual(rows, [],
+    `anon can read more than the catalogue: ${rows.map((r) => r.table_name).join(', ')}`);
+});
+
 test('anon and authenticated hold no write grant anywhere', async () => {
   const rows = await q(
     `select table_name, privilege_type, grantee
