@@ -23,9 +23,24 @@ revoke execute on all functions in schema public from public, anon, authenticate
 revoke all on all tables in schema public from public, anon, authenticated;
 
 -- Future migrations inherit the closed default rather than the
--- Postgres default. Forgetting a REVOKE is now harmless.
+-- Postgres one — and, more importantly, rather than SUPABASE's.
+--
+-- A Supabase project ships with:
+--
+--   alter default privileges in schema public
+--     grant all on tables to postgres, anon, authenticated, service_role;
+--
+-- so every table created in `public` AFTER this file ran would be
+-- INSERT/UPDATE/DELETE/TRUNCATE-able with the publishable key. The
+-- telemetry tables in 0014 were, until this was added. The revokes
+-- above only cover tables that existed when this migration ran; these
+-- cover the ones that do not exist yet.
 alter default privileges in schema public
   revoke execute on functions from public;
+alter default privileges in schema public
+  revoke all on tables from anon, authenticated;
+alter default privileges in schema public
+  revoke all on sequences from anon, authenticated;
 
 -- ── enable RLS everywhere; deny-all is the starting point ────
 do $$
@@ -59,8 +74,12 @@ returns void
 language plpgsql
 set search_path = ''
 as $$
-declare f record;
+declare
+  f record;
+  r record;
+  v_bad text;
 begin
+  -- ── schema app: split by volatility ──────────────────────
   for f in
     select p.oid::regprocedure as sig, p.provolatile
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -72,10 +91,43 @@ begin
     end if;
     execute format('grant execute on function %s to service_role', f.sig);
   end loop;
+
+  -- ── schema public: browsers never write ──────────────────
+  -- Sweeps every relation rather than trusting default privileges,
+  -- because Supabase's defaults grant anon everything and a table
+  -- created after this file ran would otherwise inherit that.
+  for r in
+    select c.relname, c.relkind
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p')
+  loop
+    if r.relkind in ('r', 'p') then
+      execute format(
+        'revoke insert, update, delete, truncate on public.%I from public, anon, authenticated',
+        r.relname);
+    else
+      -- TRUNCATE is not a grantable privilege on a view.
+      execute format(
+        'revoke insert, update, delete on public.%I from public, anon, authenticated',
+        r.relname);
+    end if;
+  end loop;
+
+  -- ── and prove it ─────────────────────────────────────────
+  select string_agg(format('%s.%s:%s', table_schema, table_name, privilege_type), ', ')
+    into v_bad
+  from information_schema.role_table_grants
+  where grantee in ('anon', 'authenticated')
+    and table_schema = 'public'
+    and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE');
+
+  if v_bad is not null then
+    raise exception 'anon/authenticated still hold write grants: %', v_bad;
+  end if;
 end $$;
 
 comment on function app.enforce_privileges() is
-  'Re-applies the volatility-based privilege split across schema app. EVERY later migration that adds an app function must call this as its last statement; tests/security.test.mjs fails the build if one forgets.';
+  'Re-applies the privilege model: schema app split by volatility, and no write grant to a browser role anywhere in public. EVERY later migration must call this as its last statement — it raises if the result is wrong, so a migration that creates a table and forgets cannot succeed.';
 
 select app.enforce_privileges();
 

@@ -37,6 +37,26 @@ end $$;
 grant anon, authenticated, service_role to authenticator;
 grant usage on schema auth, extensions, storage to anon, authenticated, service_role;
 
+-- ── default privileges ───────────────────────────────────────
+-- THIS IS NOT COSMETIC. A real Supabase project ships with these,
+-- granting anon and authenticated EVERY privilege on any table
+-- created in `public` afterwards:
+--
+--   alter default privileges in schema public
+--     grant all on tables to postgres, anon, authenticated, service_role;
+--
+-- Without them here, a migration that creates a table and forgets to
+-- lock it down looks fine locally and is world-writable in
+-- production — which is exactly what happened to the telemetry
+-- tables in 0014. Replicating the footgun is the only way the
+-- security tests can catch it.
+alter default privileges in schema public
+  grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public
+  grant execute on functions to anon, authenticated, service_role;
+
 -- ── auth.users ───────────────────────────────────────────────
 -- The columns this codebase reads, plus the ones GoTrue needs to
 -- authenticate somebody. encrypted_password is here so the seed can
